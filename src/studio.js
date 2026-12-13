@@ -32,6 +32,10 @@ let phoneticAvailable=false,mp4Available=false;
 let selected=0,stage=null,stageVersion=0,playback=null,busy=false;
 let cropArea=null, drag=null;
 let timelineImageFile=null,timelineAudioFile=null,timelineTiles=[],timelineAudioDuration=0,timelineCaptions=[],timelineDurations=[];
+const SERIES_STORAGE_KEY='stickman-studio-series-v1';
+let seriesArchive=[];
+let groqDraft=null;
+try{seriesArchive=JSON.parse(localStorage.getItem(SERIES_STORAGE_KEY)||'[]');if(!Array.isArray(seriesArchive))seriesArchive=[]}catch{seriesArchive=[]}
 const timelinePlan=()=>$('timelinePlan').value.split(/\r?\n/).map(line=>line.trim().replace(/^\d{1,2}\s*[).:\-–—]\s*/,'')).filter(Boolean).map(line=>{
  const [caption,description]=line.split(/\s*\|\s*/,2);return{caption:caption.trim(),description:(description||caption).trim()};
 });
@@ -266,7 +270,7 @@ function showProductionStage(value,scroll=false){
   else link.removeAttribute('aria-current');
  }
  $('productionStepLabel').textContent=`ETAPA ${stage} DE 4 · ${productionStageNames[stage-1]}`;
- const progress=document.querySelector('.production-progress [role="progressbar"]');
+ const progress=$('.production-progress [role="progressbar"]');
  progress.setAttribute('aria-valuenow',String(stage));
  $('productionStepProgress').style.width=`${stage*25}%`;
  if(scroll){
@@ -363,9 +367,120 @@ function productionBrief(){
  ].join('\n');
 }
 
+function persistSeriesArchive(){
+ try{localStorage.setItem(SERIES_STORAGE_KEY,JSON.stringify(seriesArchive))}
+ catch{throw new Error('Não foi possível salvar a playlist no armazenamento deste navegador. Libere espaço e tente novamente.')}
+}
+function findSeries(id){return seriesArchive.find(item=>item.id===id)}
+function refreshSeriesSelect(selectedId=$('seriesSelect').value){
+ const select=$('seriesSelect');
+ select.replaceChildren(new Option('Nova série',''),...seriesArchive.map(item=>{
+  const last=item.episodes?.at(-1)?.number||0;
+  return new Option(`${item.title||'Série sem título'} · último ep. ${last}`,item.id);
+ }));
+ select.value=selectedId&&findSeries(selectedId)?selectedId:'';
+}
+function selectSeries(id){
+ const item=findSeries(id);
+ if(!item){
+  $('seriesEpisode').value='1';$('seriesContinuity').value='';
+  $('seriesStatus').textContent='Nova série: o primeiro roteiro será salvo como episódio 1.';
+  $('generateGroqScript').textContent='Gerar roteiro do episódio 1';
+  return;
+ }
+ $('productionTitle').value=item.title||'';$('productionHero').value=item.hero||'';
+ $('productionPlace').value=item.place||'';$('productionConflict').value=item.conflict||'';
+ $('productionTurn').value=item.turn||'';$('productionEnding').value=item.ending||'';
+ $('productionTone').value=item.tone||'Suspense / sobrevivência';
+ if(item.duration)$('productionLength').value=String(item.duration);
+ if(item.style){$('productionStyle').value=item.style;styleSelect.value='custom';applyVisualPreset('custom')}
+ if(item.artDirection)$('productionStyleNotes').value=item.artDirection;
+ if(item.fixedCharacter)$('productionCharacter').value=item.fixedCharacter;
+ const episodes=item.episodes||[],last=episodes.at(-1),nextNumber=(last?.number||0)+1;
+ $('seriesEpisode').value=String(nextNumber);
+ const recent=episodes.slice(-5).map(ep=>`EPISÓDIO ${ep.number} — ${ep.title}\nResumo: ${ep.summary}\nGancho deixado: ${ep.nextEpisodeHook||'não informado'}\nFios em aberto: ${(ep.unresolvedThreads||[]).join('; ')||'nenhum registrado'}`).join('\n\n');
+ $('seriesContinuity').value=[item.continuityBible?`Bíblia de continuidade: ${item.continuityBible}`:'',recent?`Histórico recente:\n${recent}`:''].filter(Boolean).join('\n\n').slice(0,3000);
+ $('seriesStatus').textContent=`Você está na série “${item.title}”, com ${episodes.length} episódio(s). O próximo é o episódio ${nextNumber}; o roteiro manterá o gancho e os elementos registrados.`;
+ $('generateGroqScript').textContent=`Gerar roteiro do episódio ${nextNumber}`;
+}
+refreshSeriesSelect('');
+$('seriesSelect').onchange=()=>{groqDraft=null;$('applyGroqScript').disabled=true;selectSeries($('seriesSelect').value)};
+$('seriesEpisode').oninput=()=>{
+ const number=Math.max(1,Number($('seriesEpisode').value)||1);
+ $('generateGroqScript').textContent=`Gerar roteiro do episódio ${number}`;
+ if(!$('seriesSelect').value&&number>1)$('seriesStatus').textContent=`Série existente: o episódio ${number} será cadastrado agora. Resuma os episódios anteriores no campo de continuidade para orientar o Groq.`;
+ else if(!$('seriesSelect').value)$('seriesStatus').textContent='Nova série: o primeiro roteiro será salvo como episódio 1.';
+};
+
+function parseGroqDraft(raw){
+ let text=String(raw||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+ let draft;
+ try{draft=JSON.parse(text)}catch{
+  const start=text.indexOf('{'),end=text.lastIndexOf('}');
+  if(start<0||end<=start)throw new Error('A resposta do Groq não veio no formato esperado. Tente gerar novamente.');
+  try{draft=JSON.parse(text.slice(start,end+1))}catch{throw new Error('O roteiro veio incompleto ou inválido. Tente gerar novamente.')}
+ }
+ if(typeof draft.narration!=='string'||!draft.narration.trim()||!Array.isArray(draft.storyboard)||!draft.storyboard.length){
+  throw new Error('A resposta não trouxe narração e storyboard completos. Tente gerar novamente.');
+ }
+ draft.storyboard=draft.storyboard.filter(take=>take&&typeof take==='object').map((take,index)=>({
+  caption:String(take.caption||`Take ${index+1}`).trim(),visual:String(take.visual||take.description||take.caption||'').trim(),
+  shot:String(take.shot||'').trim(),camera:String(take.camera||'').trim()
+ }));
+ if(!draft.storyboard.length)throw new Error('O storyboard retornado não contém takes válidos.');
+ draft.unresolved_threads=Array.isArray(draft.unresolved_threads)?draft.unresolved_threads.map(String):[];
+ return draft;
+}
+function formatGroqDraft(draft,seriesTitle,episodeNumber){
+ const title=String(draft.episode_title||`Episódio ${episodeNumber}`).trim();
+ const takes=draft.storyboard.map((take,index)=>`${String(index+1).padStart(2,'0')} · ${take.caption}\n${take.visual}${take.shot?`\nEnquadramento: ${take.shot}`:''}${take.camera?`\nCâmera: ${take.camera}`:''}`).join('\n\n');
+ return `SÉRIE: ${seriesTitle} · EPISÓDIO ${episodeNumber}: ${title}\n\nGANCHO DE ABERTURA\n${draft.opening_hook||''}\n\nNARRAÇÃO\n${draft.narration}\n\nPLANO DE ÁUDIO\n${draft.audio_plan||'Trilha e efeitos alinhados aos momentos de tensão e virada.'}\n\nSTORYBOARD\n${takes}\n\nRESUMO DO EPISÓDIO\n${draft.episode_summary||''}\n\nFIOS EM ABERTO\n${draft.unresolved_threads.join('\n')||'Nenhum.'}\n\nGANCHO PARA O PRÓXIMO EPISÓDIO\n${draft.next_episode_hook||''}\n\nBÍBLIA DE CONTINUIDADE\n${draft.continuity_bible||''}`;
+}
+
+$('generateGroqScript').onclick=()=>run(async()=>{
+ const apiKey=$('groqApiKey').value.trim();
+ if(!apiKey)throw new Error('Informe a chave da API Groq para gerar o roteiro.');
+ const seriesTitle=$('productionTitle').value.trim();
+ if(!seriesTitle)throw new Error('Informe o título da série ou tema.');
+ const existing=findSeries($('seriesSelect').value),episodeNumber=Math.max(1,Number($('seriesEpisode').value)||1);
+ if(existing&&episodeNumber<=(existing.episodes?.at(-1)?.number||0))throw new Error(`O próximo episódio desta série é ${(existing.episodes?.at(-1)?.number||0)+1}. Selecione esse número para manter a sequência.`);
+ const seconds=Number($('productionLength').value)||30,wordCount=Math.round(seconds*2.45);
+ const takeCount=Math.max(5,Math.min(24,Math.round(seconds/12)));
+ const brief={series:seriesTitle,episode:episodeNumber,protagonist:$('productionHero').value.trim(),place:$('productionPlace').value.trim(),conflict:$('productionConflict').value.trim(),turn:$('productionTurn').value.trim(),ending:$('productionEnding').value.trim(),tone:$('productionTone').value,duration_seconds:seconds,target_words:wordCount,take_count:takeCount,visual_style:$('productionStyle').value,art_direction:$('productionStyleNotes').value.trim(),fixed_character:$('productionCharacter').value.trim(),continuity_notes:$('seriesContinuity').value.trim()};
+ const system=`Você é roteirista e supervisor de continuidade de séries curtas em vídeo. Escreva em português brasileiro, com ritmo cinematográfico, frases claras e ganchos fortes. Responda SOMENTE com um objeto JSON válido, sem markdown e sem texto fora do JSON. Use estas chaves: series_title (string), episode_number (number), episode_title (string), opening_hook (string), narration (string), audio_plan (string), storyboard (array de ${takeCount} objetos com caption, visual, shot e camera), episode_summary (string), unresolved_threads (array de strings), next_episode_hook (string) e continuity_bible (string). A narração deve ter aproximadamente ${wordCount} palavras, compatível com ${seconds} segundos; pode marcar brevemente a intenção vocal com [serio], [tenso], [confiante] etc. Comece com um gancho nos primeiros segundos, avance sem recapitulação longa, respeite fatos e continuidade já estabelecidos, não contradiga o personagem nem resolva mistérios em aberto sem motivo. O storyboard deve seguir a ordem exata da narração; cada take precisa ter legenda curta em português e descrição visual concreta, com planos variados. Termine este episódio com uma consequência ou pergunta dramática e deixe um gancho específico para o seguinte. A bíblia de continuidade deve registrar protagonista, cenário, ferimentos/objetos, fatos confirmados e regras que não podem mudar.`;
+ const user=`BRIEFING DO EPISÓDIO:\n${JSON.stringify(brief,null,2)}\n\nPara série já existente, mantenha os pontos abaixo e faça o próximo episódio avançar a história, sem repetir cenas já usadas. Para série nova, estabeleça uma base consistente que permita continuar depois.\n\nO storyboard precisa ter exatamente ${takeCount} takes. O campo narration contém somente o texto falado, sem instruções de câmera, música ou efeitos.`;
+ $('groqStatus').textContent=`Gerando episódio ${episodeNumber} com ${$('groqModel').value.trim()||'llama-3.3-70b-versatile'}…`;
+ const response=await fetch('/api/groq/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey,model:$('groqModel').value.trim(),messages:[{role:'system',content:system},{role:'user',content:user}]})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(result.error||`Falha na API Groq (HTTP ${response.status}).`);
+ const draft=parseGroqDraft(result.text),record=existing||{id:`series-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,title:seriesTitle,episodes:[]};
+ record.title=seriesTitle;record.hero=brief.protagonist;record.place=brief.place;record.conflict=brief.conflict;record.turn=brief.turn;record.ending=brief.ending;record.tone=brief.tone;record.duration=seconds;record.style=brief.visual_style;record.artDirection=brief.art_direction;record.fixedCharacter=brief.fixed_character;
+ record.continuityBible=String(draft.continuity_bible||'').slice(0,5000);record.updatedAt=new Date().toISOString();record.episodes=record.episodes||[];
+ const episode={number:episodeNumber,title:String(draft.episode_title||`Episódio ${episodeNumber}`),openingHook:String(draft.opening_hook||''),summary:String(draft.episode_summary||''),unresolvedThreads:draft.unresolved_threads,nextEpisodeHook:String(draft.next_episode_hook||''),continuityBible:record.continuityBible,narration:draft.narration,storyboard:draft.storyboard};
+ record.episodes=record.episodes.filter(item=>item.number!==episodeNumber);record.episodes.push(episode);record.episodes.sort((a,b)=>a.number-b.number);
+ if(!existing)seriesArchive.push(record);
+ persistSeriesArchive();
+ groqDraft={draft,seriesTitle,episodeNumber,seriesId:record.id};
+ $('groqScriptOutput').value=formatGroqDraft(draft,seriesTitle,episodeNumber);
+ $('applyGroqScript').disabled=false;$('groqStatus').textContent=`Episódio ${episodeNumber} salvo na playlist “${seriesTitle}”. Próximo: episódio ${episodeNumber+1}.`;
+ refreshSeriesSelect(record.id);selectSeries(record.id);$('seriesEpisode').value=String(episodeNumber+1);
+ $('generateGroqScript').textContent=`Gerar roteiro do episódio ${episodeNumber+1}`;
+});
+$('applyGroqScript').onclick=()=>{
+ if(!groqDraft)return;
+ const {draft,seriesTitle,episodeNumber}=groqDraft;
+ $('timelineTitle').value=`${seriesTitle} — Ep. ${episodeNumber}: ${draft.episode_title||`Episódio ${episodeNumber}`}`;
+ $('timelineStory').value=draft.narration;
+ $('timelinePlan').value=draft.storyboard.map((take,index)=>`${String(index+1).padStart(2,'0')}: ${take.caption} | ${take.visual}${take.shot?` · ${take.shot}`:''}${take.camera?` · Câmera: ${take.camera}`:''}`).join('\n');
+ $('timelineCharacter').value=`${$('productionCharacter').value.trim()}. Protagonista: ${$('productionHero').value.trim()}. Estilo: ${$('productionStyle').value.trim()}. ${$('productionStyleNotes').value.trim()}`.trim();
+ $('timelineStory').dispatchEvent(new Event('input',{bubbles:true}));$('timelinePlan').dispatchEvent(new Event('input',{bubbles:true}));
+ showProductionStage(4,true);$('groqStatus').textContent='Roteiro e storyboard enviados para a etapa de timeline. Confira as informações antes de montar o vídeo.';
+};
+
 $('buildStoryPrompt').onclick=()=>{
  const seconds=Number($('productionLength').value)||30,words=Math.round(seconds*2.45);
- const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\nDireção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue em blocos fáceis de revisar: (1) ideia central e progressão em 3 atos; (2) narração final com frases curtas e gancho inicial; (3) plano de áudio com emoção da voz, trilha, ambiente e efeitos pontuais; (4) storyboard numerado com uma ação por take, legenda curta, enquadramento e movimento de câmera. Considere uma amostra inicial de 20 segundos antes da sequência completa. Não inclua instruções de áudio ou câmera no texto falado. Mantenha personagem, roupa, proporção e estilo consistentes; encerre com uma frase conclusiva.`;
+ const currentSeries=findSeries($('seriesSelect').value),episodeNumber=Math.max(1,Number($('seriesEpisode').value)||1);
+ const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\n${currentSeries?`Série: ${currentSeries.title}. Gere o episódio ${episodeNumber}, continuando o histórico e os ganchos abaixo sem contradizer a continuidade.\n${$('seriesContinuity').value.trim()}\n\n`:''}Direção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue em blocos fáceis de revisar: (1) ideia central e progressão em 3 atos; (2) narração final com frases curtas e gancho inicial; (3) plano de áudio com emoção da voz, trilha, ambiente e efeitos pontuais; (4) storyboard numerado com uma ação por take, legenda curta, enquadramento e movimento de câmera. Considere uma amostra inicial de 20 segundos antes da sequência completa. Não inclua instruções de áudio ou câmera no texto falado. Mantenha personagem, roupa, proporção e estilo consistentes; encerre com uma frase conclusiva e indique um gancho concreto para o próximo episódio.`;
  $('productionStoryPrompt').value=prompt;
  $('copyStoryPrompt').disabled=false;
  message('Briefing organizado. Gere o texto no serviço de IA que preferir e cole a narração no campo da timeline.');

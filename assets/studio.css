@@ -75,6 +75,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .production-nav a:hover,.production-nav a[aria-current=step]{border-color:var(--accent);color:var(--accent);box-shadow:0 0 13px #58ff4b22}
 .production-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
 .production-step{min-width:0;padding:clamp(14px,2vw,22px);border:1px solid #24432a;border-radius:14px;background:#080b09eF}
+.series-builder{margin-top:14px;padding:13px;border:1px solid #315737;border-radius:11px;background:linear-gradient(145deg,#0d160f,#090c0a)}
+.series-builder>h3{margin:0 0 9px;color:var(--accent);font-size:14px;text-transform:uppercase;letter-spacing:.04em}
+.series-builder .studio-fields{margin-top:8px}
+.series-status{margin:8px 0 0;color:var(--warm);font-size:11px}
+.series-security{display:block;margin-top:6px;color:var(--muted);font-size:10px}
+.series-builder textarea{min-height:65px}
 .production-step-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:11px}
 .production-step-head>span{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid #39763d;border-radius:9px;background:#0b160c;color:var(--warm);font-weight:850;font-size:15px}
 .production-step h3{margin:0;color:var(--ink);font-size:clamp(19px,2.4vw,29px);font-family:Impact,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em}

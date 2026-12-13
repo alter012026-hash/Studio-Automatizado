@@ -15,7 +15,7 @@ servidor. Python 3 é necessário.
 ## Fluxo de produção
 
 1. **Estilo:** defina o visual e a descrição fixa do protagonista.
-2. **Roteiro:** preencha o briefing e prepare um prompt editável.
+2. **Roteiro:** conecte sua chave Groq, preencha o briefing e gere o roteiro, o plano de áudio e o storyboard. Também é possível criar ou continuar uma série.
 3. **Direção:** escolha o formato, as legendas e o acabamento.
 4. **Montagem:** envie uma grade de takes e a narração, pré-visualize os recortes
    e ajuste cada cena.
@@ -25,6 +25,23 @@ servidor. Python 3 é necessário.
 A geração de imagens pode ser feita na ferramenta que você preferir. A montagem,
 o recorte da grade, a organização das cenas, a sincronização e a renderização
 ocorrem no computador, sem depender de uma skill em nuvem.
+
+## Roteiros Groq e continuidade de séries
+
+No Robô de Roteiro, informe uma chave de API Groq e o ID do modelo. A chave
+permanece apenas na sessão do navegador e é encaminhada pelo servidor local para
+a API de Chat Completions do Groq; ela não é incluída no projeto nem na playlist.
+O Groq retorna narração, storyboard numerado, plano de áudio, resumo, fios em
+aberto, gancho do próximo episódio e uma bíblia de continuidade.
+
+As playlists de séries e seus episódios ficam salvos no armazenamento local do
+navegador. Ao escolher uma série, o estúdio mostra o próximo número e envia ao
+Groq a bíblia, o histórico recente, os ganchos e os elementos já estabelecidos.
+Depois de gerar, use **Usar roteiro e takes no estúdio** para preencher a
+narração e o plano da timeline. A opção de prompt manual continua disponível.
+Para continuar uma série antiga que ainda não está na playlist, informe o número
+do próximo episódio e resuma os episódios anteriores no campo de continuidade;
+após a geração, a série aparece na lista automaticamente.
 
 ## Presets visuais e kit de publicação
 
