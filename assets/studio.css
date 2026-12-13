@@ -213,6 +213,61 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 :root[data-theme="light"] .series-panel,
 :root[data-theme="light"] .camera-workflow-card{background:linear-gradient(135deg,#f6f8f1,#edf3e8)}
 
+/* Corrige contraste em controles nativos e textos com cor escura fixa. */
+:root[data-theme="light"] .field,
+:root[data-theme="light"] .field output,
+:root[data-theme="light"] .check,
+:root[data-theme="light"] .studio-file,
+:root[data-theme="light"] .production-step-head p,
+:root[data-theme="light"] .studio-card p,
+:root[data-theme="light"] .series-panel-head p,
+:root[data-theme="light"] .camera-workflow-copy p{
+ color:var(--muted);
+}
+:root[data-theme="light"] .field input,
+:root[data-theme="light"] .field select,
+:root[data-theme="light"] .field textarea,
+:root[data-theme="light"] .field input::placeholder,
+:root[data-theme="light"] .field textarea::placeholder{
+ color:var(--ink);
+ background-color:#fff;
+ -webkit-text-fill-color:var(--ink);
+ opacity:1;
+}
+:root[data-theme="light"] .field select option,
+:root[data-theme="light"] .field select optgroup{
+ color:#172016;
+ background:#fff;
+}
+:root[data-theme="light"] .field select:disabled,
+:root[data-theme="light"] .field input:disabled,
+:root[data-theme="light"] .field textarea:disabled{
+ color:#73806f;
+ background:#eef1eb;
+ -webkit-text-fill-color:#73806f;
+}
+:root[data-theme="light"] .production-style-description{
+ color:#3f4a3b;
+ background:#edf3e8;
+ border-left-color:var(--accent);
+}
+:root[data-theme="light"] .production-step textarea[readonly]{
+ color:var(--ink);
+ background:#fff;
+ -webkit-text-fill-color:var(--ink);
+}
+:root[data-theme="light"] .production-step input[type="number"]{
+ color:var(--ink);
+ background:#fff;
+ -webkit-text-fill-color:var(--ink);
+}
+:root[data-theme="light"] .studio-scenes [aria-current=true],
+:root[data-theme="light"] .settings-tabs button[aria-selected=true],
+:root[data-theme="light"] .production-nav a[aria-current=step]{
+ color:#176d21;
+ background:#edf6e9;
+}
+
 .series-panel{display:grid;gap:12px;margin:14px 0;padding:clamp(14px,2.2vw,22px);border:1px solid #286d68;border-radius:14px;background:linear-gradient(135deg,#071512,#0b1114 70%);box-shadow:inset 0 0 24px #35d3cd0b}
 .series-panel-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.55fr);gap:14px;align-items:end}
 .series-panel-head h3{margin:3px 0;color:var(--ink);font-family:Impact,"Arial Narrow",sans-serif;font-size:clamp(19px,2.3vw,27px);letter-spacing:.02em;text-transform:uppercase}
