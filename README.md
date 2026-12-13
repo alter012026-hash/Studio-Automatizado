@@ -26,6 +26,12 @@ A geração de imagens pode ser feita na ferramenta que você preferir. A montag
 o recorte da grade, a organização das cenas, a sincronização e a renderização
 ocorrem no computador, sem depender de uma skill em nuvem.
 
+## Administração e produto
+
+Acesse **Administração** no cabeçalho. Na primeira execução, crie uma senha de pelo menos 12 caracteres e use o código de configuração impresso no terminal do servidor. A senha é armazenada como hash; a sessão administrativa expira em oito horas. O painel salva as imagens do carrossel, padrões de produção e destinos dos seus canais no arquivo privado do usuário, fora da pasta servida pelo navegador. Exporte um backup administrativo para transferir ou restaurar as configurações.
+
+Este pacote ainda é uma instalação local para um proprietário. Cadastro público, login por usuário, assinaturas, cobrança e postagem automática não estão ativos. Para vender como SaaS, o próximo passo é um backend com banco multiusuário, segregação dos projetos e mídias, checkout recorrente e webhooks validados que atualizem os direitos de acesso no servidor. O painel apresenta esse estado e a sequência de evolução.
+
 ## Continuidade de séries com Groq
 
 Na etapa **2 · Robô Guiado**, use **Playlist de criação · Groq** para abrir uma série deste projeto ou começar outra. Informe o episódio mais recente, o resumo e o gancho pendente; a Groq propõe o episódio seguinte com narração e plano de takes. Revise os campos e selecione **Salvar no histórico e usar no roteiro** para levar o conteúdo à montagem.

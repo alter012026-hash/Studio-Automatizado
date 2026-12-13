@@ -1,6 +1,12 @@
 """Servidor local do Estúdio de Animação."""
 from __future__ import annotations
+import base64
+import hashlib
+import hmac
 import json
+import re
+import secrets
+import time
 from importlib.util import find_spec
 import mimetypes
 import tempfile
@@ -21,6 +27,92 @@ MODEL_DIR = ROOT / "models"
 ALLOWED_VOICES = set(MODELS)
 LOADED = {}
 VOICE_LOCK = threading.Lock()
+ADMIN_DIR = Path.home() / ".stickman-studio"
+ADMIN_STORE = ADMIN_DIR / "admin.json"
+ADMIN_BOOTSTRAP_CODE = secrets.token_urlsafe(9)
+ADMIN_SESSIONS: dict[str, float] = {}
+ADMIN_LOGIN_FAILURES: dict[str, list[float]] = {}
+
+
+def default_admin_settings():
+    return {
+        "schemaVersion": 1,
+        "brandName": "Fábrica de Animações",
+        "carouselAutoplay": True,
+        "carouselInterval": 5,
+        "carousel": [
+            {"id": "slide-crash", "title": "Uma queda. Uma missão.", "caption": "A história começa nos destroços da Amazônia.", "alt": "Protagonista diante de um avião em chamas na selva.", "image": "assets/series-carousel-sprite.png", "position": "0% 0%", "active": True},
+            {"id": "slide-danger", "title": "O perigo está perto.", "caption": "Um par de olhos rompe a superfície do rio.", "alt": "O protagonista encara os olhos de um jacaré na água escura.", "image": "assets/series-carousel-sprite.png", "position": "100% 0%", "active": True},
+            {"id": "slide-rain", "title": "A mata não dá trégua.", "caption": "Chuva, lama e cada passo em risco.", "alt": "O protagonista avança sob chuva forte com uma faca.", "image": "assets/series-carousel-sprite.png", "position": "0% 100%", "active": True},
+            {"id": "slide-river", "title": "Ainda há um caminho.", "caption": "O rio conduz à próxima parte da jornada.", "alt": "O protagonista segue o curso do rio ao entardecer.", "image": "assets/series-carousel-sprite.png", "position": "100% 100%", "active": True},
+        ],
+        "defaults": {"aspectRatio": "9:16", "durationSeconds": 30, "captions": "palavra", "cameraMove": "cinematic", "groqModel": "llama-3.3-70b-versatile"},
+        "channels": [
+            {"id": "youtube", "name": "YouTube", "enabled": True, "destination": ""},
+            {"id": "tiktok", "name": "TikTok", "enabled": True, "destination": ""},
+            {"id": "facebook", "name": "Facebook", "enabled": True, "destination": ""},
+        ],
+    }
+
+
+def validate_admin_settings(raw):
+    if not isinstance(raw, dict): raise ValueError("Configurações administrativas inválidas.")
+    defaults = default_admin_settings()
+    brand = str(raw.get("brandName") or defaults["brandName"]).strip()[:70]
+    try: interval = max(3, min(30, int(raw.get("carouselInterval", 5))))
+    except (TypeError, ValueError): interval = 5
+    slides_in = raw.get("carousel") if isinstance(raw.get("carousel"), list) else []
+    if len(slides_in) > 12: raise ValueError("O carrossel aceita até 12 imagens.")
+    slides, total_bytes = [], 0
+    for slide in slides_in:
+        if not isinstance(slide, dict): continue
+        image = str(slide.get("image") or "")
+        if image.startswith("assets/series-carousel-sprite.png"):
+            if slide.get("position") not in {"0% 0%", "100% 0%", "0% 100%", "100% 100%"}:
+                raise ValueError("A posição da imagem padrão do carrossel é inválida.")
+        else:
+            match = re.fullmatch(r"data:image/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)", image)
+            if not match: raise ValueError("Cada cartão do carrossel precisa usar uma imagem JPG, PNG ou WebP válida.")
+            try: decoded = base64.b64decode(match.group(2), validate=True)
+            except ValueError: raise ValueError("Não foi possível validar uma imagem do carrossel.") from None
+            if len(decoded) > 4_000_000: raise ValueError("Cada imagem do carrossel deve ter até 4 MB.")
+            total_bytes += len(decoded)
+            if total_bytes > 20_000_000: raise ValueError("O conjunto de imagens do carrossel excede 20 MB.")
+            mime = match.group(1)
+            signature_ok = (mime == "png" and decoded.startswith(b"\x89PNG\r\n\x1a\n")) or (mime == "jpeg" and decoded.startswith(b"\xff\xd8\xff")) or (mime == "webp" and decoded[:4] == b"RIFF" and decoded[8:12] == b"WEBP")
+            if not signature_ok: raise ValueError("O conteúdo de uma imagem não corresponde ao formato do arquivo.")
+        slide_id = str(slide.get("id") or secrets.token_hex(8))
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", slide_id): slide_id = secrets.token_hex(8)
+        slides.append({
+            "id": slide_id, "title": str(slide.get("title") or "Cena do estúdio").strip()[:100],
+            "caption": str(slide.get("caption") or "").strip()[:200], "alt": str(slide.get("alt") or slide.get("title") or "Cena do carrossel").strip()[:240],
+            "image": image, "position": slide.get("position") if image.startswith("assets/series-carousel-sprite.png") else "50% 50%",
+            "active": bool(slide.get("active", True)),
+        })
+    if slides and not any(item["active"] for item in slides): raise ValueError("Mantenha pelo menos uma imagem ativa no carrossel.")
+    raw_defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
+    aspect = raw_defaults.get("aspectRatio")
+    duration = raw_defaults.get("durationSeconds")
+    captions = raw_defaults.get("captions")
+    camera = raw_defaults.get("cameraMove")
+    groq = raw_defaults.get("groqModel")
+    defaults = {
+        "aspectRatio": aspect if aspect in {"9:16", "16:9", "1:1"} else "9:16",
+        "durationSeconds": duration if duration in {15, 30, 35, 60, 180, 600} else 30,
+        "captions": captions if captions in {"palavra", "cena", "nenhuma"} else "palavra",
+        "cameraMove": camera if camera in {"cinematic", "in", "push", "still"} else "cinematic",
+        "groqModel": groq if groq in {"llama-3.3-70b-versatile", "openai/gpt-oss-120b"} else "llama-3.3-70b-versatile",
+    }
+    incoming_channels = raw.get("channels") if isinstance(raw.get("channels"), list) else []
+    known = {"youtube": "YouTube", "tiktok": "TikTok", "facebook": "Facebook"}
+    by_id = {str(item.get("id")): item for item in incoming_channels if isinstance(item, dict)}
+    channels = []
+    for channel_id, name in known.items():
+        item = by_id.get(channel_id, {})
+        destination = str(item.get("destination") or "").strip()[:300]
+        if destination and not destination.startswith(("https://", "@")): raise ValueError("Os destinos de canais devem ser links HTTPS ou @nomes de usuário.")
+        channels.append({"id": channel_id, "name": name, "enabled": bool(item.get("enabled", True)), "destination": destination})
+    return {"schemaVersion": 1, "brandName": brand or defaults["brandName"], "carouselAutoplay": bool(raw.get("carouselAutoplay", True)), "carouselInterval": interval, "carousel": slides or defaults["carousel"], "defaults": defaults, "channels": channels}
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -30,13 +122,22 @@ class AppHandler(BaseHTTPRequestHandler):
         print(f"[{self.log_date_time_string()}] {fmt % args}")
 
     def do_GET(self):
+        if self.path == "/api/admin/status":
+            store = self._read_admin_store()
+            self.send_json(200, {"setupRequired": not bool(store.get("password")), "authenticated": self._admin_token_valid()}); return
+        if self.path == "/api/public-config":
+            store = self._read_admin_store()
+            self.send_json(200, store.get("settings") or default_admin_settings()); return
+        if self.path == "/api/admin/settings":
+            if not self._admin_token_valid(): self.send_json(401, {"error": "Entre na administração para continuar."}); return
+            self.send_json(200, self._read_admin_store().get("settings") or default_admin_settings()); return
         if self.path == "/api/local-media":
             self.send_json(200, capabilities()); return
         if self.path == "/api/health":
             model = MODEL_DIR / "pt_BR-faber-medium.onnx"
             self.send_json(200, {"ok": True, "voiceReady": model.is_file() and model.with_suffix(model.suffix + ".json").is_file() and find_spec("piper") is not None})
             return
-        requested = urllib.parse.unquote(self.path.split("?", 1)[0])
+        requested = self.path.split("?", 1)[0]
         if requested == "/": requested = "/index.html"
         path = (ROOT / requested.lstrip("/")).resolve()
         if ROOT not in path.parents and path != ROOT:
@@ -49,6 +150,20 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         endpoint = urlsplit(self.path)
+        if endpoint.path in {"/api/admin/setup", "/api/admin/login", "/api/admin/settings", "/api/admin/password", "/api/admin/logout"}:
+            try:
+                limit = 25_000_000 if endpoint.path.endswith("/settings") else 200_000
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= limit: raise ValueError("Pedido administrativo inválido ou muito grande.")
+                data = json.loads(self.rfile.read(length))
+                if endpoint.path == "/api/admin/setup": self.admin_setup(data)
+                elif endpoint.path == "/api/admin/login": self.admin_login(data)
+                elif endpoint.path == "/api/admin/settings": self.admin_save_settings(data)
+                elif endpoint.path == "/api/admin/password": self.admin_change_password(data)
+                else: self.admin_logout()
+            except ValueError as exc: self.send_json(400, {"error": str(exc)})
+            except Exception as exc: self.send_json(500, {"error": f"Falha administrativa: {exc}"})
+            return
         if endpoint.path.startswith("/api/render/"):
             action, _, job_id = endpoint.path.removeprefix("/api/render/").partition("/")
             try:
@@ -98,6 +213,109 @@ class AppHandler(BaseHTTPRequestHandler):
             self.generate_voice(data)
         except ValueError as exc: self.send_json(400, {"error": str(exc)})
         except Exception as exc: self.send_json(500, {"error": f"Erro local: {exc}"})
+
+    def _read_admin_store(self):
+        if not ADMIN_STORE.exists(): return {"password": None, "settings": default_admin_settings()}
+        try:
+            data = json.loads(ADMIN_STORE.read_text(encoding="utf-8"))
+            if not isinstance(data, dict): raise ValueError("Arquivo administrativo inválido.")
+            return {"password": data.get("password"), "settings": validate_admin_settings(data.get("settings") or default_admin_settings())}
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Não foi possível abrir as configurações administrativas: {exc}") from None
+
+    def _write_admin_store(self, store):
+        ADMIN_DIR.mkdir(parents=True, exist_ok=True)
+        try: ADMIN_DIR.chmod(0o700)
+        except OSError: pass
+        temp = ADMIN_STORE.with_suffix(".tmp")
+        temp.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+        try: temp.chmod(0o600)
+        except OSError: pass
+        temp.replace(ADMIN_STORE)
+        try: ADMIN_STORE.chmod(0o600)
+        except OSError: pass
+
+    def _password_hash(self, password, salt=None):
+        salt = salt or secrets.token_bytes(16)
+        digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=32)
+        return {"salt": salt.hex(), "hash": digest.hex()}
+
+    def _password_matches(self, password, record):
+        if not isinstance(record, dict): return False
+        try:
+            actual = self._password_hash(password, bytes.fromhex(record["salt"]))["hash"]
+            return hmac.compare_digest(actual, str(record["hash"]))
+        except (KeyError, ValueError, TypeError): return False
+
+    def _issue_admin_token(self):
+        now = time.time()
+        for token, expiry in list(ADMIN_SESSIONS.items()):
+            if expiry < now: ADMIN_SESSIONS.pop(token, None)
+        token = secrets.token_urlsafe(32)
+        ADMIN_SESSIONS[token] = now + 8 * 60 * 60
+        self.send_json(200, {"token": token, "expiresIn": 8 * 60 * 60})
+
+    def _admin_token_valid(self):
+        token = str(self.headers.get("X-Admin-Token") or "")
+        expiry = ADMIN_SESSIONS.get(token, 0)
+        if expiry < time.time():
+            ADMIN_SESSIONS.pop(token, None)
+            return False
+        return bool(token)
+
+    def admin_setup(self, data):
+        store = self._read_admin_store()
+        if store.get("password"):
+            self.send_json(409, {"error": "A senha administrativa já foi configurada. Entre com ela."}); return
+        bootstrap = str(data.get("bootstrapCode") or "")
+        if not hmac.compare_digest(bootstrap, ADMIN_BOOTSTRAP_CODE):
+            self.send_json(403, {"error": "Código de primeira configuração incorreto. Confira o terminal do servidor."}); return
+        password = str(data.get("password") or "")
+        if len(password) < 12: raise ValueError("Use uma senha administrativa com pelo menos 12 caracteres.")
+        if password != str(data.get("confirmPassword") or ""): raise ValueError("As duas senhas não conferem.")
+        store["password"] = self._password_hash(password)
+        store["settings"] = default_admin_settings()
+        self._write_admin_store(store)
+        self._issue_admin_token()
+
+    def admin_login(self, data):
+        address = self.client_address[0] if self.client_address else "unknown"
+        now = time.time()
+        failures = [stamp for stamp in ADMIN_LOGIN_FAILURES.get(address, []) if now - stamp < 900]
+        if len(failures) >= 6:
+            self.send_json(429, {"error": "Muitas tentativas. Aguarde 15 minutos e tente novamente."}); return
+        record = self._read_admin_store().get("password")
+        if not record:
+            self.send_json(409, {"error": "A administração ainda precisa ser configurada."}); return
+        password = str(data.get("password") or "")
+        if not self._password_matches(password, record):
+            failures.append(now); ADMIN_LOGIN_FAILURES[address] = failures
+            self.send_json(401, {"error": "Senha administrativa incorreta."}); return
+        ADMIN_LOGIN_FAILURES.pop(address, None)
+        self._issue_admin_token()
+
+    def admin_save_settings(self, data):
+        if not self._admin_token_valid(): self.send_json(401, {"error": "Sessão administrativa encerrada. Entre novamente."}); return
+        store = self._read_admin_store()
+        store["settings"] = validate_admin_settings(data.get("settings"))
+        self._write_admin_store(store)
+        self.send_json(200, {"ok": True, "settings": store["settings"]})
+
+    def admin_change_password(self, data):
+        if not self._admin_token_valid(): self.send_json(401, {"error": "Sessão administrativa encerrada. Entre novamente."}); return
+        store = self._read_admin_store()
+        old = str(data.get("oldPassword") or "")
+        new = str(data.get("newPassword") or "")
+        if not self._password_matches(old, store.get("password")): self.send_json(401, {"error": "A senha atual está incorreta."}); return
+        if len(new) < 12: raise ValueError("A nova senha precisa ter pelo menos 12 caracteres.")
+        store["password"] = self._password_hash(new)
+        self._write_admin_store(store)
+        self._issue_admin_token()
+
+    def admin_logout(self):
+        token = str(self.headers.get("X-Admin-Token") or "")
+        ADMIN_SESSIONS.pop(token, None)
+        self.send_json(200, {"ok": True})
 
     def finalize_video(self):
         import subprocess
@@ -321,6 +539,8 @@ if __name__ == "__main__":
             raise
         server = ThreadingHTTPServer((host, 0), AppHandler)
     with server:
+        if not ADMIN_STORE.exists():
+            print("Código de primeira configuração administrativa (guarde em local seguro): " + ADMIN_BOOTSTRAP_CODE, flush=True)
         url = f"http://{host}:{server.server_port}/"
         print(f"Estúdio de Animação em {url}", flush=True)
         print("Feche esta janela para parar o servidor.", flush=True)

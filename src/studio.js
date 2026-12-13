@@ -19,12 +19,11 @@ function applyTheme(theme){
  const toggle=$('themeToggle');
  if(toggle){
   toggle.innerHTML=light?'☾ <span>Modo escuro</span>':'☀ <span>Modo claro</span>';
-  toggle.setAttribute('aria-label',light?'Ativar modo escuro':'Ativar modo claro');
   toggle.setAttribute('aria-pressed',String(light));
+  toggle.setAttribute('aria-label',light?'Ativar modo escuro':'Ativar modo claro');
  }
 }
-const savedTheme=localStorage.getItem('fabric-theme');
-applyTheme(savedTheme==='light'?'light':'dark');
+applyTheme(localStorage.getItem('fabric-theme')==='light'?'light':'dark');
 $('themeToggle')?.addEventListener('click',()=>{
  const next=document.documentElement.dataset.theme==='light'?'dark':'light';
  localStorage.setItem('fabric-theme',next);
@@ -348,38 +347,164 @@ document.querySelectorAll('[data-stage-next],[data-stage-prev]').forEach(button=
  showProductionStage(button.dataset.stageNext||button.dataset.stagePrev,true);
 });
 showProductionStage(1);
-const carouselSlides=[
+let carouselSlides=[
  {position:'0% 0%',eyebrow:'TAKE 01 · A JORNADA',title:'Uma queda. Uma missão.',caption:'A história começa nos destroços da Amazônia.',alt:'Protagonista diante de um avião em chamas na selva.'},
  {position:'100% 0%',eyebrow:'TAKE 02 · A AMEAÇA',title:'O perigo está perto.',caption:'Um par de olhos rompe a superfície do rio.',alt:'O protagonista encara olhos de jacaré na água escura.'},
  {position:'0% 100%',eyebrow:'TAKE 03 · SOBREVIVÊNCIA',title:'A mata não dá trégua.',caption:'Chuva, lama e cada passo em risco.',alt:'O protagonista avança sob chuva forte com uma faca.'},
  {position:'100% 100%',eyebrow:'TAKE 04 · O CAMINHO',title:'Ainda há um caminho.',caption:'O rio conduz à próxima parte da jornada.',alt:'O protagonista segue o curso do rio ao entardecer.'}
 ];
+let adminSettings={
+ brandName:'Fábrica de Animações',carouselAutoplay:true,carouselInterval:5,
+ carousel:carouselSlides.map((slide,index)=>({id:`slide-${index+1}`,title:slide.title,caption:slide.caption,alt:slide.alt,image:'assets/series-carousel-sprite.png',position:slide.position,active:true})),
+ defaults:{aspectRatio:'9:16',durationSeconds:30,captions:'palavra',cameraMove:'cinematic',groqModel:'llama-3.3-70b-versatile'},
+ channels:[{id:'youtube',name:'YouTube',enabled:true,destination:''},{id:'tiktok',name:'TikTok',enabled:true,destination:''},{id:'facebook',name:'Facebook',enabled:true,destination:''}]
+};
+let adminToken='',adminSetupRequired=false;
 let carouselIndex=0,carouselPaused=false,carouselTimer=null;
 function showCarouselSlide(index){
+ if(!carouselSlides.length)return;
  carouselIndex=(index+carouselSlides.length)%carouselSlides.length;
  const slide=carouselSlides[carouselIndex],image=$('heroCarouselImage');
  if(!image)return;
- image.style.backgroundPosition=slide.position;image.setAttribute('aria-label',slide.alt);
- $('heroCarouselEyebrow').textContent=slide.eyebrow;$('heroCarouselTitle').textContent=slide.title;$('heroCarouselCaption').textContent=slide.caption;
+ image.style.backgroundImage=`url("${slide.image||'assets/series-carousel-sprite.png'}")`;
+ image.style.backgroundSize=slide.image?.startsWith('data:image/')?'cover':slide.image?.includes('series-carousel-sprite')?'200% auto':'cover';
+ image.style.backgroundPosition=slide.position||'50% 50%';image.setAttribute('aria-label',slide.alt||slide.title||'Cena do estúdio');
+ $('heroCarouselEyebrow').textContent=slide.eyebrow||`CENA ${String(carouselIndex+1).padStart(2,'0')}`;$('heroCarouselTitle').textContent=slide.title||'';$('heroCarouselCaption').textContent=slide.caption||'';
  $('heroCarouselCount').textContent=`${String(carouselIndex+1).padStart(2,'0')} / ${String(carouselSlides.length).padStart(2,'0')}`;
- document.querySelectorAll('[data-carousel-slide]').forEach((dot,i)=>{if(i===carouselIndex)dot.setAttribute('aria-current','true');else dot.removeAttribute('aria-current')});
+ const dots=document.querySelector('.hero-carousel-dots');
+ if(dots)dots.replaceChildren(...carouselSlides.map((item,i)=>{const dot=document.createElement('button');dot.type='button';dot.setAttribute('aria-label',`Cena ${i+1}`);if(i===carouselIndex)dot.setAttribute('aria-current','true');dot.onclick=()=>{showCarouselSlide(i);resetCarouselTimer()};return dot}));
 }
-function resetCarouselTimer(){clearInterval(carouselTimer);carouselTimer=null;if(!carouselPaused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)carouselTimer=setInterval(()=>showCarouselSlide(carouselIndex+1),5200)}
-$('heroCarouselPrev')?.addEventListener('click',()=>{showCarouselSlide(carouselIndex-1);resetCarouselTimer()});
-$('heroCarouselNext')?.addEventListener('click',()=>{showCarouselSlide(carouselIndex+1);resetCarouselTimer()});
-document.querySelectorAll('[data-carousel-slide]').forEach(dot=>dot.onclick=()=>{showCarouselSlide(Number(dot.dataset.carouselSlide));resetCarouselTimer()});
-$('heroCarouselToggle')?.addEventListener('click',()=>{
+function resetCarouselTimer(){clearInterval(carouselTimer);if(!carouselPaused&&adminSettings.carouselAutoplay&&!matchMedia('(prefers-reduced-motion: reduce)').matches)carouselTimer=setInterval(()=>showCarouselSlide(carouselIndex+1),Number(adminSettings.carouselInterval||5)*1000)}
+$('heroCarouselPrev').onclick=()=>{showCarouselSlide(carouselIndex-1);resetCarouselTimer()};
+$('heroCarouselNext').onclick=()=>{showCarouselSlide(carouselIndex+1);resetCarouselTimer()};
+$('heroCarouselToggle').onclick=()=>{
  carouselPaused=!carouselPaused;$('heroCarouselToggle').innerHTML=carouselPaused?'<span aria-hidden="true">▶</span> Reproduzir':'<span aria-hidden="true">Ⅱ</span> Pausar';
  $('heroCarouselToggle').setAttribute('aria-label',carouselPaused?'Retomar reprodução automática':'Pausar reprodução automática');resetCarouselTimer();
-});
+};
 const carousel=document.querySelector('.studio-hero-preview');
-if(carousel){
- carousel.addEventListener('mouseenter',()=>clearInterval(carouselTimer));
- carousel.addEventListener('mouseleave',resetCarouselTimer);
- carousel.addEventListener('focusin',()=>clearInterval(carouselTimer));
- carousel.addEventListener('focusout',resetCarouselTimer);
-}
+if(carousel){carousel.addEventListener('mouseenter',()=>clearInterval(carouselTimer));carousel.addEventListener('mouseleave',resetCarouselTimer);carousel.addEventListener('focusin',()=>clearInterval(carouselTimer));carousel.addEventListener('focusout',resetCarouselTimer)}
 showCarouselSlide(0);resetCarouselTimer();
+function applyStudioConfig(config){
+ if(!config||typeof config!=='object')return;
+ adminSettings={...adminSettings,...config,defaults:{...adminSettings.defaults,...config.defaults},channels:Array.isArray(config.channels)?config.channels:adminSettings.channels};
+ $('studioBrandName').textContent=adminSettings.brandName||'Stickman Studio';document.title=`${adminSettings.brandName||'Stickman Studio'} · Roteiro e vídeo`;
+ const active=(Array.isArray(adminSettings.carousel)?adminSettings.carousel:[]).filter(slide=>slide.active!==false);
+ if(active.length)carouselSlides=active.map((slide,index)=>({...slide,eyebrow:`CENA ${String(index+1).padStart(2,'0')} · ${adminSettings.brandName||'STICKMAN STUDIO'}`}));
+ carouselIndex=0;carouselPaused=!adminSettings.carouselAutoplay;showCarouselSlide(0);
+ $('heroCarouselToggle').innerHTML=carouselPaused?'<span aria-hidden="true">▶</span> Reproduzir':'<span aria-hidden="true">Ⅱ</span> Pausar';
+ $('heroCarouselToggle').setAttribute('aria-label',carouselPaused?'Retomar reprodução automática':'Pausar reprodução automática');resetCarouselTimer();
+ const defaults=adminSettings.defaults;
+ $('productionFormat').value=defaults.aspectRatio||'9:16';$('productionLength').value=String(defaults.durationSeconds||30);
+ $('productionCaption').value=defaults.captions||'palavra';$('seriesGroqModel').value=defaults.groqModel||'llama-3.3-70b-versatile';
+ if(project.scenes.length===1&&!project.scenes[0].text&&!project.scenes[0].background){
+  project.aspectRatio=defaults.aspectRatio||'9:16';project.captions=defaults.captions!=='nenhuma';
+  project.captionStyle=defaults.captions==='cena'?'Clássico':'Karaokê';
+  $('aspectRatio').value=project.aspectRatio;$('captions').checked=project.captions;$('captionStyle').value=project.captionStyle;
+  updateFormat();
+ }
+}
+fetch('/api/public-config').then(response=>response.ok?response.json():null).then(applyStudioConfig).catch(()=>{});
+async function adminRequest(path,{method='GET',body}={}){
+ const response=await fetch(path,{method,headers:{'Content-Type':'application/json',...(adminToken?{'X-Admin-Token':adminToken}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||`Falha ao acessar a administração (HTTP ${response.status}).`);
+ return data;
+}
+function adminMessage(text,error=false){$('adminSaveStatus').textContent=text;$('adminSaveStatus').dataset.error=String(error)}
+function setAdminAuthMode(setup){
+ adminSetupRequired=setup;
+ $('adminAuth').hidden=false;$('adminEditor').hidden=true;
+ $('adminAuthTitle').textContent=setup?'Configurar acesso administrativo':'Entrar na administração';
+ $('adminAuthHelp').textContent=setup?'Defina uma senha forte. O código de primeira configuração está no terminal que iniciou o servidor.':'Use a senha administrativa criada para esta instalação.';
+ $('adminPasswordConfirmField').hidden=!setup;$('adminBootstrapField').hidden=!setup;
+ $('adminAuthSubmit').textContent=setup?'Criar senha e entrar':'Entrar';
+ $('adminPassword').autocomplete=setup?'new-password':'current-password';$('adminAuthStatus').textContent='';
+}
+async function openAdmin(){
+ if(!$('adminDialog').open)$('adminDialog').showModal();
+ try{
+  const status=await adminRequest('/api/admin/status');
+  if(adminToken&&status.authenticated){await loadAdminSettings();return}
+  adminToken='';setAdminAuthMode(status.setupRequired);
+ }catch(error){$('adminAuthStatus').textContent=error.message}
+}
+async function loadAdminSettings(){
+ const config=await adminRequest('/api/admin/settings');
+ adminSettings=config;$('adminAuth').hidden=true;$('adminEditor').hidden=false;
+ $('adminBrandName').value=config.brandName||'';$('adminCarouselInterval').value=config.carouselInterval||5;$('adminCarouselAutoplay').checked=!!config.carouselAutoplay;
+ $('adminDefaultAspect').value=config.defaults.aspectRatio;$('adminDefaultDuration').value=String(config.defaults.durationSeconds);$('adminDefaultCaptions').value=config.defaults.captions;$('adminDefaultCamera').value=config.defaults.cameraMove;$('adminDefaultGroq').value=config.defaults.groqModel;
+ renderAdminCarousel();renderAdminChannels();updateAdminSeriesSummary();adminMessage('Configurações administrativas carregadas.');
+}
+$('adminOpen').onclick=openAdmin;$('adminClose').onclick=async()=>{if(adminToken)try{await adminRequest('/api/admin/logout',{method:'POST',body:{}})}catch{}adminToken='';$('adminDialog').close()};
+$('adminAuthSubmit').onclick=async()=>{
+ const password=$('adminPassword').value;
+ try{
+  const path=adminSetupRequired?'/api/admin/setup':'/api/admin/login';
+  const body=adminSetupRequired?{password,confirmPassword:$('adminPasswordConfirm').value,bootstrapCode:$('adminBootstrapCode').value}:{password};
+  const result=await adminRequest(path,{method:'POST',body});adminToken=result.token;
+  $('adminPassword').value='';$('adminPasswordConfirm').value='';$('adminBootstrapCode').value='';
+  await loadAdminSettings();
+ }catch(error){$('adminAuthStatus').textContent=error.message}
+};
+document.querySelectorAll('[data-admin-tab]').forEach(button=>button.onclick=()=>{
+ document.querySelectorAll('[data-admin-tab]').forEach(tab=>tab.removeAttribute('aria-current'));button.setAttribute('aria-current','page');
+ document.querySelectorAll('[data-admin-panel]').forEach(panel=>panel.hidden=panel.dataset.adminPanel!==button.dataset.adminTab);
+});
+function renderAdminCarousel(){
+ const root=$('adminCarouselItems');root.replaceChildren();
+ adminSettings.carousel.forEach((slide,index)=>{
+  const card=document.createElement('article');card.className='admin-carousel-item';
+  const thumb=document.createElement('div');thumb.className='admin-carousel-thumb';thumb.style.backgroundImage=`url("${slide.image}")`;thumb.style.backgroundPosition=slide.position||'50% 50%';thumb.style.backgroundSize=slide.image==='assets/series-carousel-sprite.png'?'200% auto':'cover';
+  const fields=document.createElement('div');fields.className='admin-carousel-fields';
+  const field=(label,key,max)=>{const wrap=document.createElement('label');wrap.className='field';wrap.textContent=label;const input=document.createElement('input');input.value=slide[key]||'';input.maxLength=max;input.oninput=()=>slide[key]=input.value;wrap.append(input);return wrap};
+  fields.append(field('Título','title',100),field('Descrição','caption',200),field('Texto alternativo','alt',240));
+  const controls=document.createElement('div');controls.className='admin-carousel-item-controls';
+  const activeLabel=document.createElement('label');activeLabel.className='check';const active=document.createElement('input');active.type='checkbox';active.checked=slide.active!==false;active.onchange=()=>slide.active=active.checked;activeLabel.append(active,document.createTextNode(' Exibir'));
+  const move=(text,delta,label)=>{const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=text;b.setAttribute('aria-label',label);b.disabled=index+delta<0||index+delta>=adminSettings.carousel.length;b.onclick=()=>{const [item]=adminSettings.carousel.splice(index,1);adminSettings.carousel.splice(index+delta,0,item);renderAdminCarousel()};return b};
+  const remove=document.createElement('button');remove.type='button';remove.className='btn ghost';remove.textContent='Remover';remove.disabled=adminSettings.carousel.length<=1;remove.onclick=()=>{adminSettings.carousel.splice(index,1);renderAdminCarousel()};
+  controls.append(activeLabel,move('↑',-1,'Mover imagem para cima'),move('↓',1,'Mover imagem para baixo'),remove);
+  card.append(thumb,fields,controls);root.append(card);
+ });
+}
+$('adminCarouselFiles').onchange=async()=>{
+ const files=[...$('adminCarouselFiles').files];$('adminCarouselFiles').value='';
+ if(adminSettings.carousel.length+files.length>12){adminMessage('O carrossel aceita até 12 imagens.',true);return}
+ try{for(const file of files){const image=await imageData(file);adminSettings.carousel.push({id:`upload-${crypto.randomUUID?.()||Date.now()}`,title:file.name.replace(/\.[^.]+$/,'').slice(0,100),caption:'',alt:file.name,position:'50% 50%',image:image.source,active:true})}renderAdminCarousel();adminMessage(`${files.length} imagem(ns) preparada(s). Salve as configurações para aplicar.`)}catch(error){adminMessage(error.message,true)}
+};
+function renderAdminChannels(){
+ const root=$('adminChannels');root.replaceChildren();
+ for(const channel of adminSettings.channels){
+  const card=document.createElement('article');card.className='admin-channel-card';
+  const header=document.createElement('div');header.className='admin-channel-header';const title=document.createElement('strong');title.textContent=channel.name;const enabled=document.createElement('label');enabled.className='check';const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=!!channel.enabled;toggle.onchange=()=>channel.enabled=toggle.checked;enabled.append(toggle,document.createTextNode(' Usar'));header.append(title,enabled);
+  const field=document.createElement('label');field.className='field';field.textContent='Link ou @nome da página';const input=document.createElement('input');input.value=channel.destination||'';input.maxLength=300;input.placeholder='https://… ou @seuperfil';input.oninput=()=>channel.destination=input.value;field.append(input);
+  const note=document.createElement('small');note.textContent='Organização de conteúdo · postagem manual';card.append(header,field,note);root.append(card);
+ }
+}
+function updateAdminSeriesSummary(){
+ const series=mergeSeriesLibraries(seriesArchive,project.seriesLibrary||[]);const episodes=series.reduce((sum,item)=>sum+(item.episodes?.length||0),0);
+ $('adminSeriesCount').textContent=`${series.length} série(s) · ${episodes} episódio(s) no histórico deste navegador/projeto`;
+}
+$('adminSave').onclick=async()=>{
+ adminSettings.brandName=$('adminBrandName').value.trim()||'Stickman Studio';adminSettings.carouselInterval=Number($('adminCarouselInterval').value)||5;adminSettings.carouselAutoplay=$('adminCarouselAutoplay').checked;
+ adminSettings.defaults={aspectRatio:$('adminDefaultAspect').value,durationSeconds:Number($('adminDefaultDuration').value),captions:$('adminDefaultCaptions').value,cameraMove:$('adminDefaultCamera').value,groqModel:$('adminDefaultGroq').value};
+ try{const result=await adminRequest('/api/admin/settings',{method:'POST',body:{settings:adminSettings}});adminSettings=result.settings;applyStudioConfig(adminSettings);renderAdminCarousel();adminMessage('Configurações salvas no servidor local.');message('Preferências administrativas atualizadas.')}catch(error){adminMessage(error.message,true)}
+};
+$('adminLogout').onclick=async()=>{try{await adminRequest('/api/admin/logout',{method:'POST',body:{}})}catch{}adminToken='';$('adminEditor').hidden=true;setAdminAuthMode(false)};
+$('adminChangePassword').onclick=async()=>{
+ try{const result=await adminRequest('/api/admin/password',{method:'POST',body:{oldPassword:$('adminOldPassword').value,newPassword:$('adminNewPassword').value}});adminToken=result.token;$('adminOldPassword').value='';$('adminNewPassword').value='';$('adminPasswordStatus').textContent='Senha atualizada.'}catch(error){$('adminPasswordStatus').textContent=error.message}
+};
+$('adminExport').onclick=()=>{
+ const backup={kind:'stickman-admin-backup',version:1,settings:adminSettings,seriesLibrary:mergeSeriesLibraries(seriesArchive,project.seriesLibrary||[]),createdAt:new Date().toISOString()};
+ downloadBlob(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}),'stickman-backup-administrativo.json');$('adminBackupStatus').textContent='Backup baixado com configurações e histórico de séries.';
+};
+$('adminImport').onchange=async()=>{
+ const file=$('adminImport').files[0];$('adminImport').value='';if(!file)return;
+ try{const backup=JSON.parse(await file.text());if(backup.kind!=='stickman-admin-backup'||!backup.settings)throw new Error('Arquivo de backup administrativo inválido.');
+  const result=await adminRequest('/api/admin/settings',{method:'POST',body:{settings:backup.settings}});adminSettings=result.settings;
+  if(Array.isArray(backup.seriesLibrary)){seriesArchive=mergeSeriesLibraries(seriesArchive,backup.seriesLibrary);project.seriesLibrary=mergeSeriesLibraries(project.seriesLibrary,seriesArchive);localStorage.setItem('stickman-studio-series-library',JSON.stringify(seriesArchive));renderSeriesLibrary()}
+  await loadAdminSettings();applyStudioConfig(adminSettings);$('adminBackupStatus').textContent='Backup restaurado.';
+ }catch(error){$('adminBackupStatus').textContent=error.message}
+};
 
 function renderTimelineRows(){
  const preview=$('timelinePreview');
@@ -665,11 +790,7 @@ $('importTimeline').onclick=()=>run(async()=>{
  const start=empty?0:totalTime(oldScenes);
  const newScenes=timelineTiles.map((tile,index)=>{
   const duration=timelineDurations[index]||timelineAudioDuration/timelineTiles.length;
-  const cameraPlan=[
-   {move:'in',focus:'center',strength:68},{move:'left',focus:'left',strength:62},
-   {move:'push',focus:'right',strength:66},{move:'right',focus:'right',strength:62},
-   {move:'reveal',focus:'center',strength:64},{move:'out',focus:'center',strength:58}
-  ][index%6];
+  const cameraPlan=adminSettings.defaults.cameraMove==='cinematic'?[{move:'in',focus:'center',strength:68},{move:'left',focus:'left',strength:62},{move:'push',focus:'right',strength:66},{move:'right',focus:'right',strength:62},{move:'reveal',focus:'center',strength:64},{move:'out',focus:'center',strength:58}][index%6]:{move:adminSettings.defaults.cameraMove,focus:'center',strength:62};
   return {...newScene(timelineCaptions[index]||''),...(officialProfile(project.cast[0])||{}),speaker:0,partner:-1,shot:'background',cameraMove:cameraPlan.move,cameraFocus:cameraPlan.focus,motionStrength:cameraPlan.strength,background:tile.src,bgName:`Take ${String(index+1).padStart(2,'0')}`,duration,speech:{start:0,end:duration}};
  });
  project.scenes=empty?newScenes:[...oldScenes,...newScenes];
@@ -739,7 +860,7 @@ $('newStory').onclick=()=>{
  if(busy)return;
  if(project.scenes.some(scene=>scene.text||scene.background||scene.audioUrl)
   &&!confirm('Iniciar uma nova produção? Salve a atual antes de trocar se quiser continuar depois.'))return;
- project=createOfficialProject();selected=0;renderAll();
+ project=createOfficialProject();selected=0;project.aspectRatio=adminSettings.defaults.aspectRatio||'9:16';project.captions=adminSettings.defaults.captions!=='nenhuma';project.captionStyle=adminSettings.defaults.captions==='cena'?'Clássico':'Karaokê';$('productionLength').value=String(adminSettings.defaults.durationSeconds||30);$('productionFormat').value=project.aspectRatio;$('productionCaption').value=adminSettings.defaults.captions||'palavra';$('seriesGroqModel').value=adminSettings.defaults.groqModel||'llama-3.3-70b-versatile';renderAll();
  message('Nova produção pronta. Defina o roteiro e importe a timeline.');
 };
 
