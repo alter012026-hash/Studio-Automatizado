@@ -30,27 +30,35 @@ export function mouthFrame(scene, elapsed) {
 }
 
 export function camera(scene, t, w, h) {
- const smooth=value=>{
-  const x=Math.max(0,Math.min(1,value));
-  return x*x*x*(x*(x*6-15)+10);
- };
- const raw=Math.max(0,Math.min(1,t));
- const progress=smooth(raw);
- const strength = Math.max(0, Math.min(1, Number(scene.motionStrength ?? 40) / 100));
- const mode = scene.cameraMove === 'default' || !scene.cameraMove ? 'in' : scene.cameraMove;
- const pan = mode === 'left' || mode === 'right';
- const push=progress;
- const reveal=1-progress;
- const amount=mode==='push'?.30*push:mode==='reveal'?.27*reveal:
-  .20*(pan?1:mode==='out'?1-progress:mode==='in'?progress:0);
- const zoom=1+strength*amount;
- const focus = focusX[scene.cameraFocus] ?? .5;
- const horizontal = pan ? (mode === 'left' ? 1-progress : progress) : focus;
- const vertical=.5+(mode==='reveal'?-.025*progress:0);
- // A câmera percorre uma pequena folga constante, como um movimento Ken Burns suave.
- const driftX=mode==='push'?-.018*progress:mode==='reveal'?.014*progress:0;
- const driftY=mode==='push'?.008*progress:mode==='out'?-.006*progress:0;
- return {zoom, x:-(zoom-1)*w*horizontal+w*driftX*strength, y:-(zoom-1)*h*vertical+h*driftY*strength};
+ const clamp=value=>Math.max(0,Math.min(1,value));
+ const smooth=value=>{const x=clamp(value);return x*x*x*(x*(x*6-15)+10)};
+ const raw=clamp(t),progress=smooth(raw),strength=clamp(Number(scene.motionStrength??55)/100);
+ const mode=scene.cameraMove==='default'||!scene.cameraMove?'in':scene.cameraMove;
+ if(mode==='still'||strength===0)return {zoom:1,x:0,y:0};
+ const focus=focusX[scene.cameraFocus]??.5;
+ const centered=value=>-(value-1)*w*focus;
+ let zoom=1,x=0,y=0;
+ const pan=mode==='left'||mode==='right';
+ if(mode==='in'){
+  zoom=1+.22*strength*progress;x=centered(zoom);
+ }else if(mode==='out'){
+  zoom=1+.20*strength*(1-progress);x=centered(zoom);
+ }else if(mode==='push'){
+  zoom=1+.025*strength+.24*strength*progress;
+  x=centered(zoom)-w*.075*strength*progress;
+ }else if(mode==='reveal'){
+  const reveal=1-progress;zoom=1+.19*strength*reveal;
+  x=centered(zoom)+w*.12*strength*progress;
+ }else if(pan){
+  zoom=1+.075*strength;
+  const direction=mode==='left'?1:-1;
+  const start=mode==='left'?.5+.5:.5-.5;
+  const panProgress=direction>0?progress:1-progress;
+  x=centered(zoom)-w*.24*strength*(panProgress-.5);
+ }
+ // A restrained vertical arc adds depth without introducing handheld shake.
+ y=-h*.012*strength*Math.sin(Math.PI*raw)*(mode==='push'||mode==='reveal'?1:.55);
+ return {zoom,x,y};
 }
 
 function oval(ctx, x, y, rx, ry, color) {

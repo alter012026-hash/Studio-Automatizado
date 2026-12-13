@@ -80,15 +80,6 @@ class AppHandler(BaseHTTPRequestHandler):
             except ValueError as exc: self.send_json(400, {"error": str(exc)})
             except Exception as exc: self.send_json(502, {"error": f"Falha na Cartesia: {exc}"})
             return
-        if endpoint.path == "/api/groq/script":
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 100_000: raise ValueError("Pedido inválido ou muito grande.")
-                data = json.loads(self.rfile.read(length))
-                self.groq_script(data)
-            except ValueError as exc: self.send_json(400, {"error": str(exc)})
-            except Exception as exc: self.send_json(502, {"error": f"Falha no Groq Cloud: {exc}"})
-            return
         if endpoint.path != "/api/narrate":
             self.send_json(404, {"error": "Rota não encontrada."}); return
         try:
@@ -217,55 +208,6 @@ class AppHandler(BaseHTTPRequestHandler):
         }
         audio, _ = self.cartesia_request("/tts/bytes", api_key, payload)
         self.send_response(200); self.send_header("Content-Type", "audio/wav"); self.send_header("Content-Length", str(len(audio))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(audio)
-
-    def groq_script(self, data):
-        api_key = str(data.get("apiKey") or "").strip()
-        model = str(data.get("model") or "llama-3.3-70b-versatile").strip()
-        messages = data.get("messages")
-        if not api_key: raise ValueError("Informe sua chave de API Groq.")
-        if len(api_key) > 500: raise ValueError("A chave Groq informada é inválida.")
-        if not model or len(model) > 120 or any(char.isspace() for char in model):
-            raise ValueError("Informe um ID de modelo Groq válido.")
-        if not isinstance(messages, list) or len(messages) != 2:
-            raise ValueError("O briefing do roteiro está incompleto.")
-        clean_messages = []
-        for message in messages:
-            if not isinstance(message, dict) or message.get("role") not in {"system", "user"}:
-                raise ValueError("Formato de mensagem inválido.")
-            content = str(message.get("content") or "").strip()
-            if not content or len(content) > 40_000:
-                raise ValueError("O prompt está vazio ou excede 40.000 caracteres.")
-            clean_messages.append({"role": message["role"], "content": content})
-        payload = json.dumps({
-            "model": model,
-            "messages": clean_messages,
-            "temperature": 0.75,
-            "max_completion_tokens": 6000,
-        }).encode("utf-8")
-        request = urllib.request.Request(
-            "https://api.groq.com/openai/v1/chat/completions",
-            data=payload,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                result = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as error:
-            detail = error.read(4000).decode("utf-8", "replace")
-            try:
-                parsed = json.loads(detail)
-                detail = (parsed.get("error") or {}).get("message") or parsed.get("message") or detail
-            except (ValueError, AttributeError):
-                pass
-            raise ValueError(f"Groq respondeu HTTP {error.code}: {str(detail)[:500]}") from None
-        except urllib.error.URLError as error:
-            raise ValueError(f"Não foi possível conectar ao Groq Cloud: {error.reason}") from None
-        choices = result.get("choices") if isinstance(result, dict) else None
-        content = choices[0].get("message", {}).get("content") if choices else None
-        if not isinstance(content, str) or not content.strip():
-            raise ValueError("O Groq não retornou conteúdo de roteiro.")
-        self.send_json(200, {"text": content.strip(), "model": model})
 
     def send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

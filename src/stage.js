@@ -8,7 +8,7 @@ import {normalizeCrop} from './crop.js';
 import {AUDIO_DELAY} from './sceneAudio.js';
 
 export function newScene(text=''){
- return {text, speaker:0, partner:-1, shot:'solo', cameraMove:'in',cameraFocus:'center',actorScale:100,groundLine:70,motionStrength:35, mood:'calm',
+ return {text, speaker:0, partner:-1, shot:'solo', cameraMove:'in',cameraFocus:'center',actorScale:100,groundLine:70,motionStrength:55, mood:'calm',
   color:'#344536', background:'', bgName:'', foreground:'', fgName:'', depth:65,weather:'still',lighting:'day',weatherStrength:50, entrance:'none', lipMode:'volume', duration:4, voiceDelay:AUDIO_DELAY,
   voiceGain:100, sensitivity:100, rate:100, voicePitch:0, voiceTone:'natural', voiceEnergy:50,
   puppet:'stick', gesture:'auto', expression:'auto', blink:true};

@@ -32,10 +32,6 @@ let phoneticAvailable=false,mp4Available=false;
 let selected=0,stage=null,stageVersion=0,playback=null,busy=false;
 let cropArea=null, drag=null;
 let timelineImageFile=null,timelineAudioFile=null,timelineTiles=[],timelineAudioDuration=0,timelineCaptions=[],timelineDurations=[];
-const SERIES_STORAGE_KEY='stickman-studio-series-v1';
-let seriesArchive=[];
-let groqDraft=null;
-try{seriesArchive=JSON.parse(localStorage.getItem(SERIES_STORAGE_KEY)||'[]');if(!Array.isArray(seriesArchive))seriesArchive=[]}catch{seriesArchive=[]}
 const timelinePlan=()=>$('timelinePlan').value.split(/\r?\n/).map(line=>line.trim().replace(/^\d{1,2}\s*[).:\-–—]\s*/,'')).filter(Boolean).map(line=>{
  const [caption,description]=line.split(/\s*\|\s*/,2);return{caption:caption.trim(),description:(description||caption).trim()};
 });
@@ -216,6 +212,11 @@ function renderScenes(){
  $('writingHint').textContent=character?`${character.trait}. ${character.delivery} Frase típica: “${character.line}”`:'';
  $('up').disabled=selected===0;
  $('down').disabled=selected===project.scenes.length-1;
+ if($('timelineCameraMove')){
+  $('timelineCameraMove').value=['in','out','left','right','push','reveal','still'].includes(scene.cameraMove)?scene.cameraMove:'in';
+  $('timelineCameraStrength').value=Math.max(25,Math.min(90,Number(scene.motionStrength??65)));
+  $('timelineCameraStrengthValue').textContent=`${$('timelineCameraStrength').value}%`;
+ }
  $('clearBg').disabled=!scene.background;
  $('clearFg').disabled=!scene.foreground;
  $('fgName').textContent=scene.fgName||'Sem primeiro plano';
@@ -367,120 +368,9 @@ function productionBrief(){
  ].join('\n');
 }
 
-function persistSeriesArchive(){
- try{localStorage.setItem(SERIES_STORAGE_KEY,JSON.stringify(seriesArchive))}
- catch{throw new Error('Não foi possível salvar a playlist no armazenamento deste navegador. Libere espaço e tente novamente.')}
-}
-function findSeries(id){return seriesArchive.find(item=>item.id===id)}
-function refreshSeriesSelect(selectedId=$('seriesSelect').value){
- const select=$('seriesSelect');
- select.replaceChildren(new Option('Nova série',''),...seriesArchive.map(item=>{
-  const last=item.episodes?.at(-1)?.number||0;
-  return new Option(`${item.title||'Série sem título'} · último ep. ${last}`,item.id);
- }));
- select.value=selectedId&&findSeries(selectedId)?selectedId:'';
-}
-function selectSeries(id){
- const item=findSeries(id);
- if(!item){
-  $('seriesEpisode').value='1';$('seriesContinuity').value='';
-  $('seriesStatus').textContent='Nova série: o primeiro roteiro será salvo como episódio 1.';
-  $('generateGroqScript').textContent='Gerar roteiro do episódio 1';
-  return;
- }
- $('productionTitle').value=item.title||'';$('productionHero').value=item.hero||'';
- $('productionPlace').value=item.place||'';$('productionConflict').value=item.conflict||'';
- $('productionTurn').value=item.turn||'';$('productionEnding').value=item.ending||'';
- $('productionTone').value=item.tone||'Suspense / sobrevivência';
- if(item.duration)$('productionLength').value=String(item.duration);
- if(item.style){$('productionStyle').value=item.style;styleSelect.value='custom';applyVisualPreset('custom')}
- if(item.artDirection)$('productionStyleNotes').value=item.artDirection;
- if(item.fixedCharacter)$('productionCharacter').value=item.fixedCharacter;
- const episodes=item.episodes||[],last=episodes.at(-1),nextNumber=(last?.number||0)+1;
- $('seriesEpisode').value=String(nextNumber);
- const recent=episodes.slice(-5).map(ep=>`EPISÓDIO ${ep.number} — ${ep.title}\nResumo: ${ep.summary}\nGancho deixado: ${ep.nextEpisodeHook||'não informado'}\nFios em aberto: ${(ep.unresolvedThreads||[]).join('; ')||'nenhum registrado'}`).join('\n\n');
- $('seriesContinuity').value=[item.continuityBible?`Bíblia de continuidade: ${item.continuityBible}`:'',recent?`Histórico recente:\n${recent}`:''].filter(Boolean).join('\n\n').slice(0,3000);
- $('seriesStatus').textContent=`Você está na série “${item.title}”, com ${episodes.length} episódio(s). O próximo é o episódio ${nextNumber}; o roteiro manterá o gancho e os elementos registrados.`;
- $('generateGroqScript').textContent=`Gerar roteiro do episódio ${nextNumber}`;
-}
-refreshSeriesSelect('');
-$('seriesSelect').onchange=()=>{groqDraft=null;$('applyGroqScript').disabled=true;selectSeries($('seriesSelect').value)};
-$('seriesEpisode').oninput=()=>{
- const number=Math.max(1,Number($('seriesEpisode').value)||1);
- $('generateGroqScript').textContent=`Gerar roteiro do episódio ${number}`;
- if(!$('seriesSelect').value&&number>1)$('seriesStatus').textContent=`Série existente: o episódio ${number} será cadastrado agora. Resuma os episódios anteriores no campo de continuidade para orientar o Groq.`;
- else if(!$('seriesSelect').value)$('seriesStatus').textContent='Nova série: o primeiro roteiro será salvo como episódio 1.';
-};
-
-function parseGroqDraft(raw){
- let text=String(raw||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
- let draft;
- try{draft=JSON.parse(text)}catch{
-  const start=text.indexOf('{'),end=text.lastIndexOf('}');
-  if(start<0||end<=start)throw new Error('A resposta do Groq não veio no formato esperado. Tente gerar novamente.');
-  try{draft=JSON.parse(text.slice(start,end+1))}catch{throw new Error('O roteiro veio incompleto ou inválido. Tente gerar novamente.')}
- }
- if(typeof draft.narration!=='string'||!draft.narration.trim()||!Array.isArray(draft.storyboard)||!draft.storyboard.length){
-  throw new Error('A resposta não trouxe narração e storyboard completos. Tente gerar novamente.');
- }
- draft.storyboard=draft.storyboard.filter(take=>take&&typeof take==='object').map((take,index)=>({
-  caption:String(take.caption||`Take ${index+1}`).trim(),visual:String(take.visual||take.description||take.caption||'').trim(),
-  shot:String(take.shot||'').trim(),camera:String(take.camera||'').trim()
- }));
- if(!draft.storyboard.length)throw new Error('O storyboard retornado não contém takes válidos.');
- draft.unresolved_threads=Array.isArray(draft.unresolved_threads)?draft.unresolved_threads.map(String):[];
- return draft;
-}
-function formatGroqDraft(draft,seriesTitle,episodeNumber){
- const title=String(draft.episode_title||`Episódio ${episodeNumber}`).trim();
- const takes=draft.storyboard.map((take,index)=>`${String(index+1).padStart(2,'0')} · ${take.caption}\n${take.visual}${take.shot?`\nEnquadramento: ${take.shot}`:''}${take.camera?`\nCâmera: ${take.camera}`:''}`).join('\n\n');
- return `SÉRIE: ${seriesTitle} · EPISÓDIO ${episodeNumber}: ${title}\n\nGANCHO DE ABERTURA\n${draft.opening_hook||''}\n\nNARRAÇÃO\n${draft.narration}\n\nPLANO DE ÁUDIO\n${draft.audio_plan||'Trilha e efeitos alinhados aos momentos de tensão e virada.'}\n\nSTORYBOARD\n${takes}\n\nRESUMO DO EPISÓDIO\n${draft.episode_summary||''}\n\nFIOS EM ABERTO\n${draft.unresolved_threads.join('\n')||'Nenhum.'}\n\nGANCHO PARA O PRÓXIMO EPISÓDIO\n${draft.next_episode_hook||''}\n\nBÍBLIA DE CONTINUIDADE\n${draft.continuity_bible||''}`;
-}
-
-$('generateGroqScript').onclick=()=>run(async()=>{
- const apiKey=$('groqApiKey').value.trim();
- if(!apiKey)throw new Error('Informe a chave da API Groq para gerar o roteiro.');
- const seriesTitle=$('productionTitle').value.trim();
- if(!seriesTitle)throw new Error('Informe o título da série ou tema.');
- const existing=findSeries($('seriesSelect').value),episodeNumber=Math.max(1,Number($('seriesEpisode').value)||1);
- if(existing&&episodeNumber<=(existing.episodes?.at(-1)?.number||0))throw new Error(`O próximo episódio desta série é ${(existing.episodes?.at(-1)?.number||0)+1}. Selecione esse número para manter a sequência.`);
- const seconds=Number($('productionLength').value)||30,wordCount=Math.round(seconds*2.45);
- const takeCount=Math.max(5,Math.min(24,Math.round(seconds/12)));
- const brief={series:seriesTitle,episode:episodeNumber,protagonist:$('productionHero').value.trim(),place:$('productionPlace').value.trim(),conflict:$('productionConflict').value.trim(),turn:$('productionTurn').value.trim(),ending:$('productionEnding').value.trim(),tone:$('productionTone').value,duration_seconds:seconds,target_words:wordCount,take_count:takeCount,visual_style:$('productionStyle').value,art_direction:$('productionStyleNotes').value.trim(),fixed_character:$('productionCharacter').value.trim(),continuity_notes:$('seriesContinuity').value.trim()};
- const system=`Você é roteirista e supervisor de continuidade de séries curtas em vídeo. Escreva em português brasileiro, com ritmo cinematográfico, frases claras e ganchos fortes. Responda SOMENTE com um objeto JSON válido, sem markdown e sem texto fora do JSON. Use estas chaves: series_title (string), episode_number (number), episode_title (string), opening_hook (string), narration (string), audio_plan (string), storyboard (array de ${takeCount} objetos com caption, visual, shot e camera), episode_summary (string), unresolved_threads (array de strings), next_episode_hook (string) e continuity_bible (string). A narração deve ter aproximadamente ${wordCount} palavras, compatível com ${seconds} segundos; pode marcar brevemente a intenção vocal com [serio], [tenso], [confiante] etc. Comece com um gancho nos primeiros segundos, avance sem recapitulação longa, respeite fatos e continuidade já estabelecidos, não contradiga o personagem nem resolva mistérios em aberto sem motivo. O storyboard deve seguir a ordem exata da narração; cada take precisa ter legenda curta em português e descrição visual concreta, com planos variados. Termine este episódio com uma consequência ou pergunta dramática e deixe um gancho específico para o seguinte. A bíblia de continuidade deve registrar protagonista, cenário, ferimentos/objetos, fatos confirmados e regras que não podem mudar.`;
- const user=`BRIEFING DO EPISÓDIO:\n${JSON.stringify(brief,null,2)}\n\nPara série já existente, mantenha os pontos abaixo e faça o próximo episódio avançar a história, sem repetir cenas já usadas. Para série nova, estabeleça uma base consistente que permita continuar depois.\n\nO storyboard precisa ter exatamente ${takeCount} takes. O campo narration contém somente o texto falado, sem instruções de câmera, música ou efeitos.`;
- $('groqStatus').textContent=`Gerando episódio ${episodeNumber} com ${$('groqModel').value.trim()||'llama-3.3-70b-versatile'}…`;
- const response=await fetch('/api/groq/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey,model:$('groqModel').value.trim(),messages:[{role:'system',content:system},{role:'user',content:user}]})});
- const result=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(result.error||`Falha na API Groq (HTTP ${response.status}).`);
- const draft=parseGroqDraft(result.text),record=existing||{id:`series-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,title:seriesTitle,episodes:[]};
- record.title=seriesTitle;record.hero=brief.protagonist;record.place=brief.place;record.conflict=brief.conflict;record.turn=brief.turn;record.ending=brief.ending;record.tone=brief.tone;record.duration=seconds;record.style=brief.visual_style;record.artDirection=brief.art_direction;record.fixedCharacter=brief.fixed_character;
- record.continuityBible=String(draft.continuity_bible||'').slice(0,5000);record.updatedAt=new Date().toISOString();record.episodes=record.episodes||[];
- const episode={number:episodeNumber,title:String(draft.episode_title||`Episódio ${episodeNumber}`),openingHook:String(draft.opening_hook||''),summary:String(draft.episode_summary||''),unresolvedThreads:draft.unresolved_threads,nextEpisodeHook:String(draft.next_episode_hook||''),continuityBible:record.continuityBible,narration:draft.narration,storyboard:draft.storyboard};
- record.episodes=record.episodes.filter(item=>item.number!==episodeNumber);record.episodes.push(episode);record.episodes.sort((a,b)=>a.number-b.number);
- if(!existing)seriesArchive.push(record);
- persistSeriesArchive();
- groqDraft={draft,seriesTitle,episodeNumber,seriesId:record.id};
- $('groqScriptOutput').value=formatGroqDraft(draft,seriesTitle,episodeNumber);
- $('applyGroqScript').disabled=false;$('groqStatus').textContent=`Episódio ${episodeNumber} salvo na playlist “${seriesTitle}”. Próximo: episódio ${episodeNumber+1}.`;
- refreshSeriesSelect(record.id);selectSeries(record.id);$('seriesEpisode').value=String(episodeNumber+1);
- $('generateGroqScript').textContent=`Gerar roteiro do episódio ${episodeNumber+1}`;
-});
-$('applyGroqScript').onclick=()=>{
- if(!groqDraft)return;
- const {draft,seriesTitle,episodeNumber}=groqDraft;
- $('timelineTitle').value=`${seriesTitle} — Ep. ${episodeNumber}: ${draft.episode_title||`Episódio ${episodeNumber}`}`;
- $('timelineStory').value=draft.narration;
- $('timelinePlan').value=draft.storyboard.map((take,index)=>`${String(index+1).padStart(2,'0')}: ${take.caption} | ${take.visual}${take.shot?` · ${take.shot}`:''}${take.camera?` · Câmera: ${take.camera}`:''}`).join('\n');
- $('timelineCharacter').value=`${$('productionCharacter').value.trim()}. Protagonista: ${$('productionHero').value.trim()}. Estilo: ${$('productionStyle').value.trim()}. ${$('productionStyleNotes').value.trim()}`.trim();
- $('timelineStory').dispatchEvent(new Event('input',{bubbles:true}));$('timelinePlan').dispatchEvent(new Event('input',{bubbles:true}));
- showProductionStage(4,true);$('groqStatus').textContent='Roteiro e storyboard enviados para a etapa de timeline. Confira as informações antes de montar o vídeo.';
-};
-
 $('buildStoryPrompt').onclick=()=>{
  const seconds=Number($('productionLength').value)||30,words=Math.round(seconds*2.45);
- const currentSeries=findSeries($('seriesSelect').value),episodeNumber=Math.max(1,Number($('seriesEpisode').value)||1);
- const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\n${currentSeries?`Série: ${currentSeries.title}. Gere o episódio ${episodeNumber}, continuando o histórico e os ganchos abaixo sem contradizer a continuidade.\n${$('seriesContinuity').value.trim()}\n\n`:''}Direção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue em blocos fáceis de revisar: (1) ideia central e progressão em 3 atos; (2) narração final com frases curtas e gancho inicial; (3) plano de áudio com emoção da voz, trilha, ambiente e efeitos pontuais; (4) storyboard numerado com uma ação por take, legenda curta, enquadramento e movimento de câmera. Considere uma amostra inicial de 20 segundos antes da sequência completa. Não inclua instruções de áudio ou câmera no texto falado. Mantenha personagem, roupa, proporção e estilo consistentes; encerre com uma frase conclusiva e indique um gancho concreto para o próximo episódio.`;
+ const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\nDireção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue em blocos fáceis de revisar: (1) ideia central e progressão em 3 atos; (2) narração final com frases curtas e gancho inicial; (3) plano de áudio com emoção da voz, trilha, ambiente e efeitos pontuais; (4) storyboard numerado com uma ação por take, legenda curta, enquadramento e movimento de câmera. Considere uma amostra inicial de 20 segundos antes da sequência completa. Não inclua instruções de áudio ou câmera no texto falado. Mantenha personagem, roupa, proporção e estilo consistentes; encerre com uma frase conclusiva.`;
  $('productionStoryPrompt').value=prompt;
  $('copyStoryPrompt').disabled=false;
  message('Briefing organizado. Gere o texto no serviço de IA que preferir e cole a narração no campo da timeline.');
@@ -584,6 +474,36 @@ for(const id of ['timelineTitle','timelineStory','timelinePlan','timelineCharact
  $('copyTimelinePrompt').disabled=!(timelineTiles.length||$('timelineStory').value.trim()||timelinePlan().length);
 };
 
+const cameraSequence=[
+ {move:'in',focus:'center',factor:1.05},{move:'left',focus:'left',factor:.95},
+ {move:'push',focus:'right',factor:1.02},{move:'right',focus:'right',factor:.95},
+ {move:'reveal',focus:'center',factor:.98},{move:'out',focus:'center',factor:.9}
+];
+function updateSelectedCamera(){
+ const scene=project.scenes[selected];if(!scene)return;
+ scene.cameraMove=$('timelineCameraMove').value;
+ scene.motionStrength=Number($('timelineCameraStrength').value);
+ $('timelineCameraStrengthValue').textContent=`${scene.motionStrength}%`;
+ $('cameraWorkflowStatus').textContent=`Movimento atualizado no take ${String(selected+1).padStart(2,'0')}.`;
+ renderScenes();invalidate();paintSelected();
+}
+$('timelineCameraMove').onchange=updateSelectedCamera;
+$('timelineCameraStrength').oninput=()=>{
+ $('timelineCameraStrengthValue').textContent=`${$('timelineCameraStrength').value}%`;
+};
+$('timelineCameraStrength').onchange=updateSelectedCamera;
+$('applyCameraSequence').onclick=()=>{
+ if(!project.scenes.length)return;
+ const base=Number($('timelineCameraStrength').value)||65;
+ project.scenes.forEach((scene,index)=>{
+  const plan=cameraSequence[index%cameraSequence.length];
+  scene.cameraMove=plan.move;scene.cameraFocus=plan.focus;
+  scene.motionStrength=Math.max(25,Math.min(90,Math.round(base*plan.factor)));
+ });
+ $('cameraWorkflowStatus').textContent=`Sequência cinematográfica aplicada aos ${project.scenes.length} takes.`;
+ renderScenes();invalidate();paintSelected();message('Movimentos variados aplicados a todos os takes.');
+};
+
 $('importTimeline').onclick=()=>run(async()=>{
  if(!timelineTiles.length||!timelineAudioFile)throw new Error('Envie a grade e a narração antes de importar.');
  if(timelineAudioDuration<timelineTiles.length)throw new Error('A narração precisa ter pelo menos um segundo por take. Reduza a grade ou envie uma narração mais longa.');
@@ -596,9 +516,9 @@ $('importTimeline').onclick=()=>run(async()=>{
  const newScenes=timelineTiles.map((tile,index)=>{
   const duration=timelineDurations[index]||timelineAudioDuration/timelineTiles.length;
   const cameraPlan=[
-   {move:'in',focus:'center',strength:38},{move:'left',focus:'left',strength:34},
-   {move:'push',focus:'right',strength:32},{move:'right',focus:'right',strength:34},
-   {move:'in',focus:'left',strength:38},{move:'out',focus:'center',strength:30}
+   {move:'in',focus:'center',strength:68},{move:'left',focus:'left',strength:62},
+   {move:'push',focus:'right',strength:66},{move:'right',focus:'right',strength:62},
+   {move:'reveal',focus:'center',strength:64},{move:'out',focus:'center',strength:58}
   ][index%6];
   return {...newScene(timelineCaptions[index]||''),...(officialProfile(project.cast[0])||{}),speaker:0,partner:-1,shot:'background',cameraMove:cameraPlan.move,cameraFocus:cameraPlan.focus,motionStrength:cameraPlan.strength,background:tile.src,bgName:`Take ${String(index+1).padStart(2,'0')}`,duration,speech:{start:0,end:duration}};
  });
@@ -610,9 +530,10 @@ $('importTimeline').onclick=()=>run(async()=>{
  $('aspectRatio').value=project.aspectRatio;$('captions').checked=project.captions;$('captionStyle').value=project.captionStyle;
  selected=empty?0:oldScenes.length;
  renderAll();
- const tab=$('tab-scene');selectSettingsTab(tab);
- message(`${newScenes.length} takes adicionados. Revise a ordem e o movimento, depois exporte o vídeo.`);
- timelineHint('Timeline integrada à sequência. Você pode continuar ajustando cada cena no painel Cenas.');
+ showProductionStage(4,true);
+ $('cameraWorkflowStatus').textContent=`${newScenes.length} takes prontos com movimentos variados. Escolha um take para ajustar ou aplique outra sequência.`;
+ message(`${newScenes.length} takes adicionados com movimentos cinematográficos. Revise a prévia e exporte o vídeo.`);
+ timelineHint('Takes integrados. Ajuste a câmera nesta etapa e confira o resultado na prévia.');
 });
 
 async function run(action){
@@ -1098,40 +1019,4 @@ fetch('/api/local-media').then(response=>response.ok?response.json():{}).then(fe
  if(!busy)renderScenes();
 }).catch(()=>{});
 
-const settingsTabs=[...document.querySelectorAll('.settings-tabs [role=tab]')];
-function selectSettingsTab(tab,focus=false){
- for(const candidate of settingsTabs){
-  const current=candidate===tab;
-  candidate.setAttribute('aria-selected',String(current));
-  candidate.tabIndex=current?0:-1;
-  $(candidate.getAttribute('aria-controls')).hidden=!current;
- }
- if(focus)tab.focus();
-}
-const setHeaderNav=tab=>{
- $('navProduction').setAttribute('aria-current',tab.id==='tab-timeline'?'page':'false');
- $('navEditor').setAttribute('aria-current',tab.id==='tab-scene'?'page':'false');
-};
-$('navProduction').onclick=()=>{selectSettingsTab($('tab-timeline'));setHeaderNav($('tab-timeline'));};
-$('navEditor').onclick=()=>{selectSettingsTab($('tab-scene'));setHeaderNav($('tab-scene'));};
-for(const [index,tab] of settingsTabs.entries()){
- tab.onclick=()=>{selectSettingsTab(tab);setHeaderNav(tab);};
- tab.onkeydown=event=>{
-  const moves={ArrowLeft:(index-1+settingsTabs.length)%settingsTabs.length,ArrowRight:(index+1)%settingsTabs.length,Home:0,End:settingsTabs.length-1};
-  if(!(event.key in moves))return;
-  event.preventDefault();
-  selectSettingsTab(settingsTabs[moves[event.key]],true);setHeaderNav(settingsTabs[moves[event.key]]);
- };
-}
-
-document.addEventListener('keydown',event=>{
- if(event.key!=='Enter'&&event.key!==' ')return;
- const input=event.target.closest?.('label.btn')?.querySelector('input[type=file]');
- if(input&&!input.disabled){
-  event.preventDefault();
-  input.click();
- }
-});
-for(const label of document.querySelectorAll('label.btn')){
- if(label.querySelector('input[type=file]'))label.tabIndex=0;
-}
+// A interface usa o fluxo guiado como navegação única. Os controles legados permanecem no DOM apenas para compatibilidade com projetos antigos.
