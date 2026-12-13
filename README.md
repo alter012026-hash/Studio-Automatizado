@@ -1,4 +1,4 @@
-# Fábrica de Animações
+# Stickman Studio
 
 Editor local para criar vídeos narrados com personagem Stickman. O fluxo principal
 reúne roteiro, direção visual, timeline de takes, narração, edição e exportação.
@@ -25,6 +25,12 @@ servidor. Python 3 é necessário.
 A geração de imagens pode ser feita na ferramenta que você preferir. A montagem,
 o recorte da grade, a organização das cenas, a sincronização e a renderização
 ocorrem no computador, sem depender de uma skill em nuvem.
+
+## Continuidade de séries com Groq
+
+Na etapa **2 · Robô Guiado**, use **Playlist de criação · Groq** para abrir uma série deste projeto ou começar outra. Informe o episódio mais recente, o resumo e o gancho pendente; a Groq propõe o episódio seguinte com narração e plano de takes. Revise os campos e selecione **Salvar no histórico e usar no roteiro** para levar o conteúdo à montagem.
+
+Informe sua chave API Groq no painel. Ela é enviada ao servidor local somente durante a geração e não é gravada no projeto. O histórico de episódios fica no JSON quando você usa **Salvar projeto**.
 
 ## Presets visuais e kit de publicação
 
@@ -53,7 +59,7 @@ volume funciona sem essas ferramentas.
 
 Use Salvar projeto para guardar um JSON com as cenas, narração, trilha,
 imagens e configurações. Abrir projeto carrega arquivos exportados pelo
-Fábrica de Animações.
+Stickman Studio.
 
 Os vídeos são renderizados quadro a quadro. O tempo de exportação depende da
 duração, resolução e desempenho do computador. Para uma prévia rápida, use

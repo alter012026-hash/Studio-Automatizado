@@ -36,7 +36,7 @@ class AppHandler(BaseHTTPRequestHandler):
             model = MODEL_DIR / "pt_BR-faber-medium.onnx"
             self.send_json(200, {"ok": True, "voiceReady": model.is_file() and model.with_suffix(model.suffix + ".json").is_file() and find_spec("piper") is not None})
             return
-        requested = self.path.split("?", 1)[0]
+        requested = urllib.parse.unquote(self.path.split("?", 1)[0])
         if requested == "/": requested = "/index.html"
         path = (ROOT / requested.lstrip("/")).resolve()
         if ROOT not in path.parents and path != ROOT:
@@ -68,6 +68,15 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json(422, {"error": str(error)})
             return
         if self.path == "/api/finalize": self.finalize_video(); return
+        if endpoint.path == "/api/groq/continue":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 1_000_000: raise ValueError("Pedido inválido ou muito grande.")
+                data = json.loads(self.rfile.read(length))
+                self.continue_series_with_groq(data)
+            except ValueError as exc: self.send_json(400, {"error": str(exc)})
+            except Exception as exc: self.send_json(502, {"error": f"Falha na Groq: {exc}"})
+            return
         if endpoint.path in {"/api/cartesia/voices", "/api/cartesia/tts"}:
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -141,6 +150,92 @@ class AppHandler(BaseHTTPRequestHandler):
             for path in (raw, final):
                 try: path.unlink(missing_ok=True)
                 except OSError: pass
+
+    def groq_chat_completion(self, api_key, payload):
+        request = urllib.request.Request(
+            "https://api.groq.com/openai/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            detail = error.read(4000).decode("utf-8", "replace")
+            try:
+                parsed = json.loads(detail)
+                detail = parsed.get("error", {}).get("message") or parsed.get("message") or detail
+            except (ValueError, AttributeError):
+                pass
+            raise ValueError(f"Groq respondeu HTTP {error.code}: {detail[:500]}") from None
+        except urllib.error.URLError as error:
+            raise ValueError(f"Não foi possível conectar à Groq: {error.reason}") from None
+
+    def continue_series_with_groq(self, data):
+        api_key = str(data.get("apiKey") or "").strip()
+        title = str(data.get("seriesTitle") or "").strip()[:100]
+        if not api_key: raise ValueError("Informe sua chave API Groq.")
+        if not title: raise ValueError("Informe o nome da série.")
+        model = str(data.get("model") or "llama-3.3-70b-versatile").strip()
+        if model not in {"llama-3.3-70b-versatile", "openai/gpt-oss-120b"}:
+            raise ValueError("Selecione um modelo Groq disponível no painel.")
+        try: latest = max(0, min(999, int(data.get("latestEpisode", 0))))
+        except (TypeError, ValueError): latest = 0
+        try: duration = max(15, min(600, int(data.get("durationSeconds", 30))))
+        except (TypeError, ValueError): duration = 30
+        summary = str(data.get("previousSummary") or "").strip()[:3000]
+        hook = str(data.get("openHook") or "").strip()[:1000]
+        direction = str(data.get("nextDirection") or "").strip()[:1200]
+        protagonist = str(data.get("protagonist") or "").strip()[:500]
+        setting = str(data.get("setting") or "").strip()[:500]
+        tone = str(data.get("tone") or "Suspense / sobrevivência").strip()[:100]
+        next_episode = latest + 1
+        system = (
+            "Você é roteirista de séries curtas para vídeo e guardião rigoroso da continuidade. "
+            "Escreva em português do Brasil. Preserve fatos, personalidade, relações, cenário e regras já estabelecidas. "
+            "Não faça resumo antes da ação: comece no meio do perigo ou de uma decisão marcante e dê contexto em até 3 segundos. "
+            "Crie progressão própria para este episódio, sem repetir o anterior; termine com um gancho concreto que abra o próximo. "
+            "Entregue somente um objeto JSON válido com estas chaves exatas: episode_number (inteiro), title (texto curto), "
+            "summary (resumo factual para continuidade), narration (texto falado, sem rubricas de câmera), final_hook (gancho final), "
+            "takes (lista com 5 a 8 objetos contendo caption e visual). Cada visual indica ação e enquadramento de câmera. "
+            "A narração deve caber na duração pedida, com frases faláveis e gancho inicial; não invente mudanças de personagem sem motivo."
+        )
+        context = {
+            "serie": title, "episodio_a_criar": next_episode, "episodio_anterior_mais_recente": latest or None,
+            "resumo_anterior": summary or "Não fornecido; proponha continuidade coerente com a direção abaixo.",
+            "gancho_pendente": hook or "Não fornecido; crie um novo gancho que faça sentido.",
+            "direcao_deste_episodio": direction or "Proponha uma continuação original que mantenha a promessa central da série.",
+            "protagonista": protagonist or "Mantenha o protagonista já definido na série.",
+            "local": setting or "Mantenha o cenário estabelecido na série.", "tom": tone,
+            "duracao_segundos": duration,
+        }
+        completion = self.groq_chat_completion(api_key, {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            ],
+            "temperature": 0.8,
+            "max_completion_tokens": 6000,
+            "response_format": {"type": "json_object"},
+        })
+        choices = completion.get("choices") or []
+        content = ((choices[0].get("message") or {}).get("content") if choices else "")
+        try: episode = json.loads(content)
+        except (TypeError, ValueError): raise ValueError("A Groq retornou um roteiro fora do formato esperado. Tente novamente.") from None
+        episode["episode_number"] = next_episode
+        episode["title"] = str(episode.get("title") or f"Episódio {next_episode}")[:140]
+        episode["summary"] = str(episode.get("summary") or "")[:3000]
+        episode["narration"] = str(episode.get("narration") or "")[:18000]
+        episode["final_hook"] = str(episode.get("final_hook") or "")[:1000]
+        takes = episode.get("takes") if isinstance(episode.get("takes"), list) else []
+        episode["takes"] = [
+            {"caption": str(take.get("caption") or "")[:160], "visual": str(take.get("visual") or "")[:500]}
+            for take in takes[:8] if isinstance(take, dict)
+        ]
+        if not episode["narration"]: raise ValueError("A Groq retornou o episódio sem narração. Tente novamente.")
+        self.send_json(200, {"episode": episode, "model": model})
 
     def cartesia_request(self, path, api_key, payload=None):
         url = "https://api.cartesia.ai" + path

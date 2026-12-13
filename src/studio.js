@@ -12,6 +12,24 @@ import {cropStoryboard,getAudioDuration} from './narratedTimeline.js';
 import {STYLE_PRESETS,getStylePreset} from './stylePresets.js';
 
 const $=id=>document.getElementById(id);
+function applyTheme(theme){
+ const light=theme==='light';
+ document.documentElement.dataset.theme=light?'light':'dark';
+ document.documentElement.style.colorScheme=light?'light':'dark';
+ const toggle=$('themeToggle');
+ if(toggle){
+  toggle.innerHTML=light?'☾ <span>Modo escuro</span>':'☀ <span>Modo claro</span>';
+  toggle.setAttribute('aria-label',light?'Ativar modo escuro':'Ativar modo claro');
+  toggle.setAttribute('aria-pressed',String(light));
+ }
+}
+const savedTheme=localStorage.getItem('fabric-theme');
+applyTheme(savedTheme==='light'?'light':'dark');
+$('themeToggle')?.addEventListener('click',()=>{
+ const next=document.documentElement.dataset.theme==='light'?'dark':'light';
+ localStorage.setItem('fabric-theme',next);
+ applyTheme(next);
+});
 const canvas=$('screen'), ctx=canvas.getContext('2d');
 const sceneFields={
  line:'text',credit:'credit',speaker:'speaker',partner:'partner',shot:'shot',motion:'cameraMove',focus:'cameraFocus',actorScale:'actorScale',groundLine:'groundLine',strength:'motionStrength',
@@ -20,18 +38,39 @@ const sceneFields={
  puppet:'puppet',gesture:'gesture',expression:'expression',blink:'blink'
 };
 const numeric={strength:[0,100],actorScale:[55,135],groundLine:[52,84],depth:[0,100],weatherStrength:[0,100],duration:[1,120],lead:[0,3],gain:[0,100],sensitivity:[50,180],rate:[75,125],pitch:[-5,5],energy:[0,100]};
+function readSeriesArchive(){
+ try{const saved=JSON.parse(localStorage.getItem('stickman-studio-series-library')||'[]');return Array.isArray(saved)?saved.filter(item=>item&&typeof item==='object').slice(0,20):[]}catch{return[]}
+}
+let seriesArchive=readSeriesArchive();
+function mergeSeriesLibraries(primary,incoming){
+ const byId=new Map();
+ for(const source of [primary,incoming])for(const item of Array.isArray(source)?source:[]){
+  if(!item||typeof item.id!=='string')continue;
+  const previous=byId.get(item.id),latest=Math.max(Number(previous?.latestEpisode)||0,Number(item.latestEpisode)||0);
+  const episodes=new Map();
+  for(const episode of [...(previous?.episodes||[]),...(item.episodes||[])])if(episode&&Number.isFinite(Number(episode.episode_number)))episodes.set(Number(episode.episode_number),episode);
+  const newest=[...episodes.values()].sort((a,b)=>Number(b.episode_number)-Number(a.episode_number))[0];
+  byId.set(item.id,{...previous,...item,latestEpisode:latest,summary:newest?.summary||item.summary||previous?.summary||'',openHook:newest?.final_hook||item.openHook||previous?.openHook||'',episodes:[...episodes.values()].sort((a,b)=>Number(a.episode_number)-Number(b.episode_number)).slice(-12)});
+ }
+ return [...byId.values()].slice(-20);
+}
+function persistSeriesArchive(){
+ seriesArchive=mergeSeriesLibraries(seriesArchive,project.seriesLibrary||[]);
+ project.seriesLibrary=seriesArchive.map(item=>({...item,episodes:(item.episodes||[]).map(ep=>({...ep}))}));
+ try{localStorage.setItem('stickman-studio-series-library',JSON.stringify(seriesArchive))}catch{$('seriesStatus').textContent='Histórico no limite do navegador. Use Salvar projeto para guardar as séries neste arquivo.'}
+}
 function createOfficialProject(){
  const cast=officialCast();
  return {
   kind:'stickman-studio',version:1,cast,scenes:[{...newScene(),...officialProfile(cast[0]),puppet:'stick',shot:'solo'}],
-  music:null,narration:null,musicLevel:22,quality:720,aspectRatio:'9:16',captions:true,captionStyle:'Karaokê',videoFormat:'webm'
+  music:null,narration:null,musicLevel:22,quality:720,aspectRatio:'9:16',captions:true,captionStyle:'Karaokê',videoFormat:'webm',seriesLibrary:mergeSeriesLibraries([],seriesArchive),activeSeriesId:''
  };
 }
 let project=createOfficialProject();
 let phoneticAvailable=false,mp4Available=false;
 let selected=0,stage=null,stageVersion=0,playback=null,busy=false;
 let cropArea=null, drag=null;
-let timelineImageFile=null,timelineAudioFile=null,timelineTiles=[],timelineAudioDuration=0,timelineCaptions=[],timelineDurations=[];
+let timelineImageFile=null,timelineAudioFile=null,timelineTiles=[],timelineAudioDuration=0,timelineCaptions=[],timelineDurations=[],pendingSeriesEpisode=null;
 const timelinePlan=()=>$('timelinePlan').value.split(/\r?\n/).map(line=>line.trim().replace(/^\d{1,2}\s*[).:\-–—]\s*/,'')).filter(Boolean).map(line=>{
  const [caption,description]=line.split(/\s*\|\s*/,2);return{caption:caption.trim(),description:(description||caption).trim()};
 });
@@ -236,7 +275,7 @@ function updateOutputs(){
 }
 
 function renderAll(){
- renderCast();renderScenes();
+ renderCast();renderScenes();renderSeriesLibrary();
  $('musicName').textContent=project.music?.name||'Sem trilha';
  $('clearMusic').disabled=!project.music;
  for(const key of ['musicLevel','quality'])$(key).value=project[key];
@@ -309,6 +348,32 @@ document.querySelectorAll('[data-stage-next],[data-stage-prev]').forEach(button=
  showProductionStage(button.dataset.stageNext||button.dataset.stagePrev,true);
 });
 showProductionStage(1);
+const carouselSlides=[
+ {position:'0% 0%',eyebrow:'TAKE 01 · A JORNADA',title:'Uma queda. Uma missão.',caption:'A história começa nos destroços da Amazônia.',alt:'Protagonista diante de um avião em chamas na selva.'},
+ {position:'100% 0%',eyebrow:'TAKE 02 · A AMEAÇA',title:'O perigo está perto.',caption:'Um par de olhos rompe a superfície do rio.',alt:'O protagonista encara olhos de jacaré na água escura.'},
+ {position:'0% 100%',eyebrow:'TAKE 03 · SOBREVIVÊNCIA',title:'A mata não dá trégua.',caption:'Chuva, lama e cada passo em risco.',alt:'O protagonista avança sob chuva forte com uma faca.'},
+ {position:'100% 100%',eyebrow:'TAKE 04 · O CAMINHO',title:'Ainda há um caminho.',caption:'O rio conduz à próxima parte da jornada.',alt:'O protagonista segue o curso do rio ao entardecer.'}
+];
+let carouselIndex=0,carouselPaused=false,carouselTimer=null;
+function showCarouselSlide(index){
+ carouselIndex=(index+carouselSlides.length)%carouselSlides.length;
+ const slide=carouselSlides[carouselIndex],image=$('heroCarouselImage');
+ image.style.backgroundPosition=slide.position;image.setAttribute('aria-label',slide.alt);
+ $('heroCarouselEyebrow').textContent=slide.eyebrow;$('heroCarouselTitle').textContent=slide.title;$('heroCarouselCaption').textContent=slide.caption;
+ $('heroCarouselCount').textContent=`${String(carouselIndex+1).padStart(2,'0')} / ${String(carouselSlides.length).padStart(2,'0')}`;
+ document.querySelectorAll('[data-carousel-slide]').forEach((dot,i)=>{if(i===carouselIndex)dot.setAttribute('aria-current','true');else dot.removeAttribute('aria-current')});
+}
+function resetCarouselTimer(){clearInterval(carouselTimer);if(!carouselPaused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)carouselTimer=setInterval(()=>showCarouselSlide(carouselIndex+1),5200)}
+$('heroCarouselPrev').onclick=()=>{showCarouselSlide(carouselIndex-1);resetCarouselTimer()};
+$('heroCarouselNext').onclick=()=>{showCarouselSlide(carouselIndex+1);resetCarouselTimer()};
+document.querySelectorAll('[data-carousel-slide]').forEach(dot=>dot.onclick=()=>{showCarouselSlide(Number(dot.dataset.carouselSlide));resetCarouselTimer()});
+$('heroCarouselToggle').onclick=()=>{
+ carouselPaused=!carouselPaused;$('heroCarouselToggle').innerHTML=carouselPaused?'<span aria-hidden="true">▶</span> Reproduzir':'<span aria-hidden="true">Ⅱ</span> Pausar';
+ $('heroCarouselToggle').setAttribute('aria-label',carouselPaused?'Retomar reprodução automática':'Pausar reprodução automática');resetCarouselTimer();
+};
+const carousel=$('.studio-hero-preview');carousel.addEventListener('mouseenter',()=>clearInterval(carouselTimer));carousel.addEventListener('mouseleave',resetCarouselTimer);
+carousel.addEventListener('focusin',()=>clearInterval(carouselTimer));carousel.addEventListener('focusout',resetCarouselTimer);
+showCarouselSlide(0);resetCarouselTimer();
 
 function renderTimelineRows(){
  const preview=$('timelinePreview');
@@ -356,6 +421,85 @@ function setTimelineDurations(){
  }else timelineDurations=Array(n).fill(4);
  renderTimelineRows();
 }
+
+function renderSeriesLibrary(){
+ const select=$('seriesLibrarySelect');if(!select)return;
+ const current=project.seriesLibrary.find(item=>item.id===project.activeSeriesId)?.id||'__new';
+ select.replaceChildren(new Option('Nova série','__new'),...project.seriesLibrary.map(item=>new Option(`${item.title} · ep. ${item.latestEpisode||0}`,item.id)));
+ select.value=current;
+}
+function loadSeriesFields(series){
+ $('seriesName').value=series?.title||'';
+ $('seriesLatestEpisode').value=series?.latestEpisode||0;
+ $('seriesPreviousSummary').value=series?.summary||'';
+ $('seriesOpenHook').value=series?.openHook||'';
+ $('seriesGenerated').hidden=true;pendingSeriesEpisode=null;
+}
+$('seriesLibrarySelect').onchange=()=>{
+ const id=$('seriesLibrarySelect').value;
+ project.activeSeriesId=id==='__new'?'':id;
+ loadSeriesFields(project.seriesLibrary.find(item=>item.id===id));
+};
+$('newSeriesButton').onclick=()=>{
+ project.activeSeriesId='';$('seriesLibrarySelect').value='__new';loadSeriesFields(null);$('seriesNextDirection').value='';$('seriesName').focus();
+};
+function serializeSeriesTakes(takes){
+ return (Array.isArray(takes)?takes:[]).map((take,index)=>`${String(index+1).padStart(2,'0')}: ${take.caption||`Take ${index+1}`} | ${take.visual||take.caption||''}`).join('\n');
+}
+$('generateSeriesEpisode').onclick=()=>run(async()=>{
+ const title=$('seriesName').value.trim(),apiKey=$('seriesGroqApiKey').value.trim();
+ if(!title)throw new Error('Dê um nome à série antes de gerar o próximo episódio.');
+ if(!apiKey)throw new Error('Informe a chave API Groq para gerar o episódio.');
+ $('seriesStatus').textContent='Groq está construindo a continuação e preservando o gancho…';
+ $('generateSeriesEpisode').disabled=true;
+ try{
+  const response=await fetch('/api/groq/continue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   apiKey,model:$('seriesGroqModel').value,seriesTitle:title,latestEpisode:$('seriesLatestEpisode').value,
+   previousSummary:$('seriesPreviousSummary').value,openHook:$('seriesOpenHook').value,nextDirection:$('seriesNextDirection').value,
+   protagonist:$('productionHero').value||$('productionCharacter').value,setting:$('productionPlace').value,
+   tone:$('productionTone').value,durationSeconds:$('productionLength').value
+  })});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||`Groq respondeu HTTP ${response.status}.`);
+  const episode=result.episode;
+  pendingSeriesEpisode={...episode,model:result.model,createdAt:new Date().toISOString()};
+  $('seriesGeneratedHeading').textContent=`EPISÓDIO ${episode.episode_number} · ${episode.title}`;
+  $('seriesGeneratedModel').textContent=result.model;
+  $('seriesGeneratedTitle').value=episode.title||'';
+  $('seriesGeneratedNarration').value=episode.narration||'';
+  $('seriesGeneratedSummary').value=episode.summary||'';
+  $('seriesGeneratedHook').value=episode.final_hook||'';
+  $('seriesGeneratedTakes').value=serializeSeriesTakes(episode.takes);
+  $('seriesGenerated').hidden=false;
+  $('seriesStatus').textContent=`Episódio ${episode.episode_number} pronto. Revise o texto e salve para registrar a continuidade.`;
+ }catch(error){$('seriesStatus').textContent=error.message;throw error}
+ finally{$('generateSeriesEpisode').disabled=false}
+});
+$('saveSeriesEpisode').onclick=()=>{
+ const title=$('seriesName').value.trim();
+ if(!pendingSeriesEpisode||!title){$('seriesStatus').textContent='Gere um episódio antes de salvar.';return}
+ const id=$('seriesLibrarySelect').value==='__new'||!project.activeSeriesId?`series-${crypto.randomUUID?.()||Date.now()}`:project.activeSeriesId;
+ let series=project.seriesLibrary.find(item=>item.id===id);
+ if(!series){series={id,title,latestEpisode:0,summary:'',openHook:'',episodes:[]};project.seriesLibrary.push(series)}
+ const narration=$('seriesGeneratedNarration').value.trim();
+ const saved={...pendingSeriesEpisode,title:$('seriesGeneratedTitle').value.trim()||pendingSeriesEpisode.title,
+  summary:$('seriesGeneratedSummary').value.trim(),final_hook:$('seriesGeneratedHook').value.trim(),
+  narration,takes:$('seriesGeneratedTakes').value.split(/\r?\n/).map(line=>{const [caption,visual]=line.split(/\s*\|\s*/,2);return{caption:(caption||'').replace(/^\d{1,2}\s*[:.)-]\s*/,''),visual:visual||caption||''}}).filter(t=>t.caption||t.visual)};
+ series.title=title;series.latestEpisode=saved.episode_number;series.summary=saved.summary;series.openHook=saved.final_hook;
+ series.episodes=Array.isArray(series.episodes)?series.episodes.filter(item=>item.episode_number!==saved.episode_number):[];
+ series.episodes.push(saved);series.episodes=series.episodes.slice(-40);project.activeSeriesId=id;
+ $('productionTitle').value=`${title} · Episódio ${saved.episode_number}`;
+ $('productionStoryPrompt').value=`SÉRIE: ${title}\nEPISÓDIO ${saved.episode_number}: ${saved.title}\n\nRESUMO PARA CONTINUIDADE\n${saved.summary}\n\nNARRAÇÃO\n${narration}\n\nGANCHO FINAL\n${saved.final_hook}\n\nPLANO DE TAKES\n${$('seriesGeneratedTakes').value}`;
+ $('copyStoryPrompt').disabled=false;
+ $('timelineTitle').value=`${title} · Episódio ${saved.episode_number}`;
+ $('timelineStory').value=narration;
+ $('timelinePlan').value=$('seriesGeneratedTakes').value;
+ $('timelineStory').dispatchEvent(new Event('input',{bubbles:true}));
+ $('timelinePlan').dispatchEvent(new Event('input',{bubbles:true}));
+ $('seriesLatestEpisode').value=saved.episode_number;$('seriesPreviousSummary').value=saved.summary;$('seriesOpenHook').value=saved.final_hook;
+ persistSeriesArchive();renderSeriesLibrary();$('seriesLibrarySelect').value=id;
+ $('seriesStatus').textContent=`Episódio ${saved.episode_number} salvo no projeto. O resumo e o gancho já alimentam o próximo episódio.`;
+ pendingSeriesEpisode=null;showProductionStage(3,true);message('Continuação Groq salva. Confira o acabamento e siga para a montagem dos takes.');
+};
 
 function productionBrief(){
  return [
@@ -583,6 +727,14 @@ $('add').onclick=()=>{
   foreground:current?.foreground||'',fgName:current?.fgName||'',depth:current?.depth??65
  };
  append([scene]);
+};
+
+$('newStory').onclick=()=>{
+ if(busy)return;
+ if(project.scenes.some(scene=>scene.text||scene.background||scene.audioUrl)
+  &&!confirm('Iniciar uma nova produção? Salve a atual antes de trocar se quiser continuar depois.'))return;
+ project=createOfficialProject();selected=0;renderAll();
+ message('Nova produção pronta. Defina o roteiro e importe a timeline.');
 };
 
 const cropOverlay=$('cropOverlay');
@@ -947,12 +1099,23 @@ withFile('open',async file=>{
  }catch{
   throw new Error('Este arquivo não é um JSON de projeto legível. Extraia o ZIP e selecione o arquivo .json da apresentação.');
  }
- if(data?.kind!=='stickman-studio')throw new Error('Selecione um projeto JSON da Fábrica de Animações.');
+ if(data?.kind!=='stickman-studio')throw new Error('Selecione um projeto JSON do Stickman Studio.');
  if(data.version!==1||!Array.isArray(data.cast)||data.cast.length<1||data.cast.length>6||!Array.isArray(data.scenes)){
   throw new Error('Projeto incompatível ou incompleto. O projeto precisa ter de um a seis personagens.');
  }
  const candidate={
   ...data,
+  seriesLibrary:(Array.isArray(data.seriesLibrary)?data.seriesLibrary:[]).filter(item=>item&&typeof item==='object').slice(0,30).map(item=>({
+   id:String(item.id||`series-${Date.now()}`),title:String(item.title||'Série sem título').slice(0,100),
+   latestEpisode:Math.max(0,Math.min(999,Number(item.latestEpisode)||0)),summary:String(item.summary||'').slice(0,3000),
+   openHook:String(item.openHook||'').slice(0,1000),
+   episodes:(Array.isArray(item.episodes)?item.episodes:[]).filter(ep=>ep&&typeof ep==='object').slice(-40).map(ep=>({
+    ...ep,episode_number:Math.max(1,Math.min(1000,Number(ep.episode_number)||1)),title:String(ep.title||'').slice(0,140),
+    summary:String(ep.summary||'').slice(0,3000),final_hook:String(ep.final_hook||'').slice(0,1000),narration:String(ep.narration||'').slice(0,18000),
+    takes:Array.isArray(ep.takes)?ep.takes.slice(0,8).map(take=>({caption:String(take.caption||'').slice(0,160),visual:String(take.visual||'').slice(0,500)})):[]
+   }))
+  })),
+  activeSeriesId:typeof data.activeSeriesId==='string'?data.activeSeriesId:'',
   aspectRatio:['9:16','16:9','1:1'].includes(data.aspectRatio)?data.aspectRatio:'9:16',
   cast:data.cast.map((person,index)=>({
    name:String(person?.name||`Personagem ${index+1}`),
@@ -997,9 +1160,12 @@ withFile('open',async file=>{
   videoFormat:data.videoFormat==='mp4'?'mp4':'webm',
   captionStyle:['Karaokê','Cinema','Clássico','Viral'].includes(data.captionStyle)?data.captionStyle:'Karaokê'
  };
+ candidate.seriesLibrary=mergeSeriesLibraries(seriesArchive,candidate.seriesLibrary);
+ seriesArchive=mergeSeriesLibraries(seriesArchive,candidate.seriesLibrary);
+ if(!candidate.seriesLibrary.some(item=>item.id===candidate.activeSeriesId))candidate.activeSeriesId='';
  if(candidate.music&&!/^data:(audio\/|application\/octet-stream)/.test(candidate.music.url||''))candidate.music=null;
  await prepareStage(candidate);
- project=candidate;selected=0;renderAll();
+ project=candidate;selected=0;persistSeriesArchive();renderAll();
  message('Projeto aberto.');
 });
 renderAll();

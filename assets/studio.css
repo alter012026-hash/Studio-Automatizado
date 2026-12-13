@@ -164,3 +164,95 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .camera-workflow-controls .btn{min-height:40px}
 .camera-workflow-controls .studio-file{min-height:18px;font-size:11px}
 @media(max-width:670px){.camera-workflow-card{grid-template-columns:1fr;gap:12px;padding:14px}.guided-badge{font-size:9px;padding:6px 8px}.studio-nav>.studio-actions{margin-left:auto}}
+
+:root[data-theme="light"]{
+ color-scheme:light;
+ --base:#edf1e8;--surface:#f7f8f3;--raised:#ffffff;--border:#b8c5b2;
+ --ink:#172016;--muted:#5e695a;--accent:#278d32;--warm:#8a5b00;
+}
+:root[data-theme="light"] body{
+ background-color:var(--base);
+ background-image:linear-gradient(#55704d14 1px,transparent 1px),linear-gradient(90deg,#55704d14 1px,transparent 1px),radial-gradient(900px 500px at 90% 0%,#dce6d3,transparent 72%);
+}
+:root[data-theme="light"] .studio-nav,
+:root[data-theme="light"] .studio-card,
+:root[data-theme="light"] .studio-hero,
+:root[data-theme="light"] .production-hero,
+:root[data-theme="light"] .production-step,
+:root[data-theme="light"] .production-stamp,
+:root[data-theme="light"] .guided-badge,
+:root[data-theme="light"] .series-panel,
+:root[data-theme="light"] .camera-workflow-card,
+:root[data-theme="light"] .timeline-step,
+:root[data-theme="light"] .studio-person,
+:root[data-theme="light"] .studio-personality,
+:root[data-theme="light"] .studio-atmosphere,
+:root[data-theme="light"] .timeline-take,
+:root[data-theme="light"] .studio-screen,
+:root[data-theme="light"] .settings-block{
+ background:#f7f8f3;
+ border-color:var(--border);
+ box-shadow:0 8px 28px #31452a12;
+}
+:root[data-theme="light"] .field input,
+:root[data-theme="light"] .field select,
+:root[data-theme="light"] .field textarea,
+:root[data-theme="light"] .btn,
+:root[data-theme="light"] .production-nav,
+:root[data-theme="light"] .production-nav a,
+:root[data-theme="light"] .timeline-panel{
+ background:#ffffff;
+ color:var(--ink);
+ border-color:var(--border);
+}
+:root[data-theme="light"] .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+:root[data-theme="light"] .btn.teal{background:#dcefdc;color:#1c5c25;border-color:#87af88}
+:root[data-theme="light"] .studio-hero-preview{background:#f7f8f3;box-shadow:0 0 15px #278d3226}
+:root[data-theme="light"] .studio-hero-copy strong{color:#172016}
+:root[data-theme="light"] .production-nav{background:#edf1e8ed}
+:root[data-theme="light"] .series-panel,
+:root[data-theme="light"] .camera-workflow-card{background:linear-gradient(135deg,#f6f8f1,#edf3e8)}
+
+.series-panel{display:grid;gap:12px;margin:14px 0;padding:clamp(14px,2.2vw,22px);border:1px solid #286d68;border-radius:14px;background:linear-gradient(135deg,#071512,#0b1114 70%);box-shadow:inset 0 0 24px #35d3cd0b}
+.series-panel-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.55fr);gap:14px;align-items:end}
+.series-panel-head h3{margin:3px 0;color:var(--ink);font-family:Impact,"Arial Narrow",sans-serif;font-size:clamp(19px,2.3vw,27px);letter-spacing:.02em;text-transform:uppercase}
+.series-panel-head p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.series-panel .production-kicker{color:#54e4dc}
+.series-panel .studio-fields{margin-top:0}
+.series-wide{grid-column:1/-1}
+.series-actions{align-items:center}
+.series-generated{display:grid;gap:10px;padding-top:12px;border-top:1px solid #23413f}
+.series-generated-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.series-generated-title h4{margin:0;color:var(--warm);font-size:14px}
+.series-generated textarea{min-height:66px}
+@media(max-width:670px){.series-panel-head{grid-template-columns:1fr}.series-wide{grid-column:auto}.series-generated-title{align-items:flex-start;flex-direction:column}}
+
+/* Nova identidade do cabeçalho: editorial, azul-marinho, ciano e âmbar. */
+.studio-hero{display:grid;grid-template-columns:minmax(220px,.78fr) minmax(0,1.55fr) auto;align-items:center;gap:clamp(16px,2.7vw,34px);margin:14px 0;padding:clamp(18px,3vw,34px);border:1px solid #315369;border-radius:22px;background:radial-gradient(600px 280px at 78% 45%,#0c33404f,transparent 75%),linear-gradient(125deg,#06121e,#0a1822 56%,#07111a);box-shadow:inset 0 0 0 1px #152b38,0 16px 45px #01070d99}
+.studio-hero-copy{max-width:350px;gap:9px}
+.studio-hero-copy .production-kicker{color:#56e5ea;letter-spacing:.12em}
+.studio-hero-copy strong{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,4.3vw,62px);line-height:.91;letter-spacing:-.045em;color:#f6f3eb}
+.studio-hero-copy strong span{color:#ffbd47}
+.studio-hero-copy>span:last-child{max-width:310px;font-size:13px;line-height:1.55;color:#c5d2d8}
+.studio-hero-preview{position:relative;width:100%;max-width:none;min-width:0;padding:9px;border:1px solid #297987;border-radius:18px;background:#07141c;box-shadow:0 0 0 1px #1bd3dc33,0 10px 28px #01060b99}
+.hero-carousel-frame{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.95;border-radius:12px;background:#101b20}
+.hero-carousel-image{position:absolute;inset:0;background-image:url('series-carousel-sprite.png');background-size:200% auto;background-repeat:no-repeat;transition:background-position .55s ease,filter .4s ease}
+.hero-carousel-shade{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:clamp(14px,2vw,24px);background:linear-gradient(0deg,#050b11ed 0%,#07101991 32%,transparent 72%);pointer-events:none}
+.hero-carousel-shade>span{color:#61e8ed;font-size:9px;font-weight:900;letter-spacing:.14em;text-shadow:0 1px 5px #001}
+.hero-carousel-shade strong{max-width:75%;color:#fffaf0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(17px,2.1vw,29px);line-height:1.05;text-shadow:0 2px 12px #000}
+.hero-carousel-shade small{color:#e1e7e6;font-size:11px;text-shadow:0 1px 8px #000}
+.hero-carousel-arrow{position:absolute;z-index:2;top:50%;display:grid;place-items:center;width:36px;height:36px;transform:translateY(-50%);border:1px solid #4ee2e8;border-radius:50%;background:#06151bdc;color:#fff;font-size:27px;line-height:1;cursor:pointer;box-shadow:0 0 14px #14dbe033}
+.hero-carousel-arrow:hover{background:#0e3941}
+.hero-carousel-arrow.previous{left:12px}.hero-carousel-arrow.next{right:12px}
+.hero-carousel-controls{display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 4px 0;color:#aac0c9;font-size:10px}
+.hero-carousel-dots{display:flex;gap:8px;align-items:center}
+.hero-carousel-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:#506773;cursor:pointer;transition:transform .2s,background .2s}
+.hero-carousel-dots button[aria-current=true]{transform:scale(1.25);background:#43dbe3;box-shadow:0 0 9px #43dbe3aa}
+.hero-carousel-toggle{display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #36515d;border-radius:999px;background:#0a1921;color:#d9e3e3;font-size:10px;cursor:pointer}
+.hero-carousel-toggle span{color:#ffc24c}
+.hero-cta{justify-content:center}
+.hero-cta .btn.primary{display:flex;align-items:center;justify-content:center;gap:10px;min-width:142px;min-height:48px;padding:12px 16px;border-color:#ffd17b;border-radius:11px;background:linear-gradient(135deg,#ffd16d,#ffad28);color:#1a1a15;font-size:13px;box-shadow:0 6px 20px #f4a92a40}
+.hero-cta .btn.primary:hover{filter:brightness(1.08);box-shadow:0 8px 24px #f4a92a66}
+@media(max-width:850px){.studio-hero{grid-template-columns:minmax(180px,.75fr) minmax(0,1.25fr)}.hero-cta{grid-column:1/-1;justify-content:flex-end}.studio-hero-copy strong{font-size:clamp(34px,6vw,50px)}}
+@media(max-width:670px){.studio-hero{grid-template-columns:1fr;gap:15px;padding:18px}.studio-hero-copy{max-width:100%}.studio-hero-copy strong{font-size:clamp(38px,12vw,58px)}.studio-hero-copy>span:last-child{max-width:38ch}.studio-hero-preview{width:100%;padding:7px}.hero-carousel-frame{aspect-ratio:1.32}.hero-carousel-controls{justify-content:space-between}.hero-carousel-arrow{width:32px;height:32px}.hero-cta{grid-column:auto;justify-content:stretch}.hero-cta .btn.primary{width:100%}}
+@media(prefers-reduced-motion:reduce){.hero-carousel-image,.hero-carousel-dots button{transition:none}}
