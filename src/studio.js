@@ -310,8 +310,8 @@ function showProductionStage(value,scroll=false){
   else link.removeAttribute('aria-current');
  }
  $('productionStepLabel').textContent=`ETAPA ${stage} DE 4 · ${productionStageNames[stage-1]}`;
- const progress=$('.production-progress [role="progressbar"]');
- progress.setAttribute('aria-valuenow',String(stage));
+ const progress=document.querySelector('.production-progress [role="progressbar"]');
+ progress?.setAttribute('aria-valuenow',String(stage));
  $('productionStepProgress').style.width=`${stage*25}%`;
  if(scroll){
   const target=document.querySelector(`[data-production-panel="${stage}"]`);
