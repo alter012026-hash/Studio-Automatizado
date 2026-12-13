@@ -585,14 +585,6 @@ $('add').onclick=()=>{
  append([scene]);
 };
 
-$('newStory').onclick=()=>{
- if(busy)return;
- if(project.scenes.some(scene=>scene.text||scene.background||scene.audioUrl)
-  &&!confirm('Iniciar uma nova produção? Salve a atual antes de trocar se quiser continuar depois.'))return;
- project=createOfficialProject();selected=0;renderAll();
- message('Nova produção pronta. Defina o roteiro e importe a timeline.');
-};
-
 const cropOverlay=$('cropOverlay');
 function pointerPoint(event){
  const rect=cropOverlay.getBoundingClientRect();
@@ -955,7 +947,7 @@ withFile('open',async file=>{
  }catch{
   throw new Error('Este arquivo não é um JSON de projeto legível. Extraia o ZIP e selecione o arquivo .json da apresentação.');
  }
- if(data?.kind!=='stickman-studio')throw new Error('Selecione um projeto JSON do Stickman Studio.');
+ if(data?.kind!=='stickman-studio')throw new Error('Selecione um projeto JSON da Fábrica de Animações.');
  if(data.version!==1||!Array.isArray(data.cast)||data.cast.length<1||data.cast.length>6||!Array.isArray(data.scenes)){
   throw new Error('Projeto incompatível ou incompleto. O projeto precisa ter de um a seis personagens.');
  }

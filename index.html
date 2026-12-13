@@ -2,20 +2,19 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Stickman Studio · Roteiro e vídeo</title>
+<title>Fábrica de Animações · Roteiro e vídeo</title>
 <link rel="stylesheet" href="assets/studio.css">
 </head>
 <body><div class="studio-shell">
 <header class="studio-nav">
- <div class="studio-brand"><h1>STICKMAN<span>COMIA</span></h1></div>
+ <div class="studio-brand"><h1>FÁBRICA DE ANIMAÇÕES</h1></div>
  <div class="guided-badge" aria-label="Fluxo de trabalho guiado">FLUXO GUIADO</div>
  <div class="studio-actions"><button id="save" class="btn">Salvar projeto</button><label class="btn primary" for="open">Abrir projeto<input type="file" id="open" accept=".json" hidden></label></div>
 </header>
 <main>
 <section class="studio-hero" aria-label="Criação de vídeos Stickman">
  <div class="studio-hero-copy"><span class="production-kicker">ROTEIRO · TIMELINE · VÍDEO</span><strong>ROBÔ DE ROTEIRO<br><span>STICKMAN</span></strong><span>Conte a história, siga as etapas e monte o vídeo no próprio estúdio.</span></div>
- <div class="studio-hero-preview"><img src="assets/timeline-reference.jpg" alt="Referência da timeline Stickman cinematográfica"></div>
- <div class="studio-actions"><button class="btn teal" id="newStory">Nova produção</button></div>
+ <div class="studio-hero-preview"><img src="assets/references/Fuga e astúcia na Amazônia.png" alt="Referência da timeline Fuga e astúcia na Amazônia"></div>
 </section>
 <div class="studio-layout">
 <div class="studio-controls">
@@ -51,7 +50,7 @@
    <label class="field timeline-character">Resumo ou texto da narração<textarea id="timelineStory" rows="3" maxlength="5000" placeholder="Cole o roteiro ou resuma o que acontece para orientar os quadros"></textarea></label>
    <label class="field timeline-character">Plano dos takes<textarea id="timelinePlan" rows="4" maxlength="4000" placeholder="Uma linha por take: legenda curta | descrição da cena. Ex.: 01: A queda | avião em chamas na floresta; 02: O sobrevivente | herói entre os destroços"></textarea></label><button class="btn" id="timelineCartesiaVoice" type="button">Gerar narração deste texto com Cartesia</button>
    <label class="field timeline-character">Descrição fixa do personagem<input id="timelineCharacter" value="o mesmo personagem cartoon: cabeça branca redonda, contorno preto grosso, olhos e sobrancelhas expressivos, bandana vermelha, cabelo preto bagunçado, camisa tática escura, colete verde-oliva e mochila" maxlength="500"></label>
-   <div class="studio-actions"><button class="btn" id="copyTimelinePrompt" type="button" disabled>Copiar prompt para gerar a grade</button><a class="btn ghost" href="assets/timeline-reference.jpg" download="timeline-reference.jpg">Baixar referência de estilo</a><span id="timelineDuration" class="studio-file"></span></div>
+   <div class="studio-actions"><button class="btn" id="copyTimelinePrompt" type="button" disabled>Copiar prompt para gerar a grade</button><a class="btn ghost" href="assets/references/Fuga e astúcia na Amazônia.png" download="Fuga e astúcia na Amazônia.png">Baixar referência de estilo</a><span id="timelineDuration" class="studio-file"></span></div>
   </section>
  </div>
  <div id="timelinePreview" class="timeline-preview" hidden></div>

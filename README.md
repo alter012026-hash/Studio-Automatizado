@@ -1,4 +1,4 @@
-# Stickman Studio
+# Fábrica de Animações
 
 Editor local para criar vídeos narrados com personagem Stickman. O fluxo principal
 reúne roteiro, direção visual, timeline de takes, narração, edição e exportação.
@@ -53,7 +53,7 @@ volume funciona sem essas ferramentas.
 
 Use Salvar projeto para guardar um JSON com as cenas, narração, trilha,
 imagens e configurações. Abrir projeto carrega arquivos exportados pelo
-Stickman Studio.
+Fábrica de Animações.
 
 Os vídeos são renderizados quadro a quadro. O tempo de exportação depende da
 duração, resolução e desempenho do computador. Para uma prévia rápida, use
