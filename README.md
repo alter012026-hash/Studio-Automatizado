@@ -26,12 +26,24 @@ A geração de imagens pode ser feita na ferramenta que você preferir. A montag
 o recorte da grade, a organização das cenas, a sincronização e a renderização
 ocorrem no computador, sem depender de uma skill em nuvem.
 
+## Presets visuais e kit de publicação
+
+O catálogo reúne 20 direções visuais adaptadas do projeto Stickman Video
+Director. Elas ajudam a orientar o roteiro e os prompts para os takes; não
+trocam automaticamente o desenho do motor local. Consulte
+THIRD_PARTY_NOTICES.md para atribuição e licença.
+
+O Kit de publicação copia um prompt para preparar miniatura, títulos,
+descrições, hashtags e comentário fixado. Revise esses materiais antes de
+publicar. A publicação direta em redes sociais ainda não está conectada.
+
 ## Narração e áudio
 
 A narração pode ser importada em MP3/WAV ou gerada com Cartesia. Em Áudio,
 escolha o motor, informe uma chave API da Cartesia, busque uma voz e selecione a
 atuação. A chave não é gravada no projeto; a geração consome os créditos da conta
-Cartesia.
+Cartesia. O ajuste de emoção por parâmetro é usado para inglês; em outros idiomas,
+a API segue o conteúdo e a pontuação do texto.
 
 Também é possível gerar voz localmente com eSpeak NG ou Piper, quando instalado.
 FFmpeg e Rhubarb permitem conversão MP4 e sincronização fonética; a sincronia por

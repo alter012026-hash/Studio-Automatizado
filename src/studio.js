@@ -9,6 +9,7 @@ import {sceneAtmosphere} from './atmosphere.js';
 import {cropFromDrag,insertDetail,normalizeCrop} from './crop.js';
 import {locateScene, newScene, paintFrame, prepareStage, totalTime} from './stage.js';
 import {cropStoryboard,getAudioDuration} from './narratedTimeline.js';
+import {STYLE_PRESETS,getStylePreset} from './stylePresets.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('screen'), ctx=canvas.getContext('2d');
@@ -273,6 +274,29 @@ function showProductionStage(value,scroll=false){
   target?.scrollIntoView({behavior:'smooth',block:'start'});
  }
 }
+function applyVisualPreset(id){
+ const preset=getStylePreset(id);
+ if(preset.id==='custom'){
+  $('productionStyleDescription').textContent='Direção personalizada. Edite o nome e as instruções de arte abaixo.';
+  return;
+ }
+ $('productionStyle').value=preset.name;
+ $('productionStyleNotes').value=preset.direction;
+ $('productionStyleDescription').textContent=`${preset.summary} · ${preset.engine}. Este preset orienta o roteiro e os prompts; a montagem e a animação continuam no motor local do Estúdio.`;
+}
+const styleSelect=$('productionStylePreset');
+styleSelect.replaceChildren(
+ new Option('Escolha um estilo visual',''),
+ ...['A · Direção para vídeo e imagem','B · Direção para animação local'].map((label,groupIndex)=>{
+  const group=document.createElement('optgroup');group.label=label;
+  for(const style of STYLE_PRESETS.filter(item=>item.id.startsWith(groupIndex===0?'a':'b')))group.append(new Option(style.name,style.id));
+  return group;
+ }),
+ new Option('Personalizado','custom')
+);
+styleSelect.value='b4';applyVisualPreset('b4');
+styleSelect.onchange=()=>applyVisualPreset(styleSelect.value);
+$('productionStyle').oninput=()=>{styleSelect.value='custom';applyVisualPreset('custom')};
 document.querySelectorAll('[data-production-stage]').forEach(link=>link.onclick=event=>{
  event.preventDefault();showProductionStage(link.dataset.productionStage,true);
 });
@@ -341,7 +365,7 @@ function productionBrief(){
 
 $('buildStoryPrompt').onclick=()=>{
  const seconds=Number($('productionLength').value)||30,words=Math.round(seconds*2.45);
- const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\nDireção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue: (1) narração em texto corrido, com frases curtas e progressão clara; (2) lista numerada de takes, um por ideia falada, com legenda de até 6 palavras e descrição visual concisa; (3) não inclua instruções entre colchetes no texto que será narrado. Mantenha personagem, roupa e estilo consistentes. Termine com uma frase forte e conclusiva.`;
+ const prompt=`Escreva uma narração original em português do Brasil para um vídeo de aproximadamente ${seconds} segundos (cerca de ${words} palavras), com tom ${$('productionTone').value.toLowerCase()}.\n\n${productionBrief()}\n\nDireção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nPersonagem constante: ${$('productionCharacter').value.trim()}\n\nEntregue em blocos fáceis de revisar: (1) ideia central e progressão em 3 atos; (2) narração final com frases curtas e gancho inicial; (3) plano de áudio com emoção da voz, trilha, ambiente e efeitos pontuais; (4) storyboard numerado com uma ação por take, legenda curta, enquadramento e movimento de câmera. Considere uma amostra inicial de 20 segundos antes da sequência completa. Não inclua instruções de áudio ou câmera no texto falado. Mantenha personagem, roupa, proporção e estilo consistentes; encerre com uma frase conclusiva.`;
  $('productionStoryPrompt').value=prompt;
  $('copyStoryPrompt').disabled=false;
  message('Briefing organizado. Gere o texto no serviço de IA que preferir e cole a narração no campo da timeline.');
@@ -431,6 +455,15 @@ $('copyTimelinePrompt').onclick=()=>run(async()=>{
  const prompt=`Crie uma única imagem storyboard horizontal 3:2 intitulada “TIMELINE DE TAKES — ${title.toLocaleUpperCase('pt-BR')}”. Use uma grade exata de ${columns} colunas por ${rows} linhas, numerada em ordem de leitura. Anexei uma referência visual: use-a somente para traço, cores, luz e layout, sem copiar a história. Ilustração 2D de quadrinhos cinematográficos, traço expressivo, luz dramática e paleta coerente. Personagem consistente: ${description}.${story?`\nHistória/narração: ${story}`:''}${productionNotes}\nLegendas curtas em português, exatamente como fornecidas.\n${panels}\nNa montagem, use câmera lenta e suave no estilo Ken Burns: alternar aproximações discretas, panorâmicas curtas e planos de respiro, com cortes secos entre takes; sem tremor nem zoom brusco.\nNão adicione quadros, palavras ou números extras.`;
  try{await navigator.clipboard.writeText(prompt);timelineHint('Prompt copiado. Cole-o na ferramenta de imagem que você usa na nuvem.');message('Prompt da timeline copiado.');}
  catch{throw new Error('O navegador não permitiu copiar o prompt. Verifique as permissões de área de transferência.');}
+});
+$('copyPublishingKit').onclick=()=>run(async()=>{
+ const title=$('timelineTitle').value.trim()||$('productionTitle').value.trim()||'Vídeo Stickman';
+ const story=$('timelineStory').value.trim()||productionBrief();
+ const shots=timelinePlan().map((item,index)=>`${String(index+1).padStart(2,'0')}. ${item.caption} — ${item.description}`).join('\n');
+ const prompt=`Prepare o kit de publicação para o vídeo “${title}”, em português do Brasil.\n\nHistória/narração:\n${story}\n\nDireção visual: ${$('productionStyle').value}. ${$('productionStyleNotes').value.trim()}\nFormato final: ${$('productionFormat').value}.\nTakes:\n${shots||'Use os acontecimentos principais da narração.'}\n\nEntregue: (1) três opções de título para YouTube; (2) descrição do YouTube com chamada clara e hashtags relevantes; (3) uma legenda curta com hashtags para TikTok; (4) uma legenda adaptada para Facebook; (5) comentário fixado para YouTube; (6) prompt de miniatura coerente com o estilo, no formato adequado à plataforma. Não invente fatos, mantenha o tom da história e deixe todo o texto pronto para edição antes da postagem.`;
+ await navigator.clipboard.writeText(prompt);
+ $('publishingKitStatus').textContent='Prompt copiado. Revise e edite os textos antes de publicar.';
+ message('Prompt do kit de publicação copiado.');
 });
 for(const id of ['timelineTitle','timelineStory','timelinePlan','timelineCharacter'])$(id).oninput=()=>{
  $('copyTimelinePrompt').disabled=!(timelineTiles.length||$('timelineStory').value.trim()||timelinePlan().length);
@@ -702,6 +735,11 @@ $('localVoice').onclick=()=>run(async()=>{
  const engineName=engine==='cartesia'?'Cartesia':engine==='neural'?'voz neural':'voz local';
  await loadVoice(blob,'tts',`${engineName} · ${character?.name||'personagem'}`,previousDuration);
 });
+function updateCartesiaEmotionControl(){
+ const supportsEmotion=$('cartesiaLanguage').value==='en';
+ $('cartesiaEmotion').disabled=!supportsEmotion;
+ $('cartesiaEmotionField').title=supportsEmotion?'A emoção por parâmetro está disponível em inglês.':'Em português, a API interpreta a emoção pelo texto e pela pontuação.';
+}
 $('voiceEngine').onchange=()=>{$('cartesiaControls').hidden=$('voiceEngine').value!=='cartesia'};
 $('cartesiaFindVoices').onclick=()=>run(async()=>{
  const apiKey=$('cartesiaApiKey').value.trim();
@@ -715,7 +753,8 @@ $('cartesiaFindVoices').onclick=()=>run(async()=>{
  $('cartesiaStatus').textContent=`${(result.voices||[]).length} vozes disponíveis`;
  if(!result.voices?.length)throw new Error('A Cartesia não retornou vozes para esse idioma.');
 });
-$('cartesiaLanguage').onchange=()=>{$('cartesiaVoice').replaceChildren(new Option('Busque vozes disponíveis',''));$('cartesiaStatus').textContent=''};
+$('cartesiaLanguage').onchange=()=>{$('cartesiaVoice').replaceChildren(new Option('Busque vozes disponíveis',''));$('cartesiaStatus').textContent='';updateCartesiaEmotionControl()};
+updateCartesiaEmotionControl();
 $('clearVoice').onclick=()=>{clearSceneAudio(project.scenes[selected]);delete project.scenes[selected].mouthCues;project.scenes[selected].lipMode='volume';changeSceneList()};
 
 withFile('music',async file=>{

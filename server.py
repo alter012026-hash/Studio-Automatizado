@@ -195,12 +195,14 @@ class AppHandler(BaseHTTPRequestHandler):
         except (TypeError, ValueError): speed = 1.0
         generation_config = {"speed": speed}
         emotion = str(data.get("emotion") or "").strip()
-        if emotion and emotion != "neutral": generation_config["emotion"] = emotion
+        # Cartesia documents request-level emotion guidance for English only.
+        if language.startswith("en") and emotion and emotion != "neutral": generation_config["emotion"] = emotion
+        locale = {"pt": "pt-BR", "en": "en-US", "es": "es-ES", "fr": "fr-FR"}.get(language, language)
         payload = {
             "model_id": model_id,
             "transcript": text,
-            "voice": {"id": voice_id},
-            "language": language,
+            "voice": voice_id,
+            "locale": locale,
             "output_format": {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 44100},
             "generation_config": generation_config,
         }
