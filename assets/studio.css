@@ -291,7 +291,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .studio-hero-copy>span:last-child{max-width:310px;font-size:13px;line-height:1.55;color:#c5d2d8}
 .studio-hero-preview{position:relative;width:100%;max-width:none;min-width:0;padding:9px;border:1px solid #297987;border-radius:18px;background:#07141c;box-shadow:0 0 0 1px #1bd3dc33,0 10px 28px #01060b99}
 .hero-carousel-frame{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.95;border-radius:12px;background:#101b20}
-.hero-carousel-image{position:absolute;inset:0;background-image:url('series-carousel-sprite.png');background-size:200% auto;background-repeat:no-repeat;transition:background-position .55s ease,filter .4s ease}
+.hero-carousel-image{position:absolute;inset:0;background-image:url('series-carousel-sprite.png');background-size:200% 200%;background-repeat:no-repeat;transition:background-position .55s ease,filter .4s ease}
 .hero-carousel-shade{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding:clamp(14px,2vw,24px);background:linear-gradient(0deg,#050b11ed 0%,#07101991 32%,transparent 72%);pointer-events:none}
 .hero-carousel-shade>span{color:#61e8ed;font-size:9px;font-weight:900;letter-spacing:.14em;text-shadow:0 1px 5px #001}
 .hero-carousel-shade strong{max-width:75%;color:#fffaf0;font-family:Georgia,"Times New Roman",serif;font-size:clamp(17px,2.1vw,29px);line-height:1.05;text-shadow:0 2px 12px #000}

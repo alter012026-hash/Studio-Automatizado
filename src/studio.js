@@ -358,21 +358,27 @@ let carouselIndex=0,carouselPaused=false,carouselTimer=null;
 function showCarouselSlide(index){
  carouselIndex=(index+carouselSlides.length)%carouselSlides.length;
  const slide=carouselSlides[carouselIndex],image=$('heroCarouselImage');
+ if(!image)return;
  image.style.backgroundPosition=slide.position;image.setAttribute('aria-label',slide.alt);
  $('heroCarouselEyebrow').textContent=slide.eyebrow;$('heroCarouselTitle').textContent=slide.title;$('heroCarouselCaption').textContent=slide.caption;
  $('heroCarouselCount').textContent=`${String(carouselIndex+1).padStart(2,'0')} / ${String(carouselSlides.length).padStart(2,'0')}`;
  document.querySelectorAll('[data-carousel-slide]').forEach((dot,i)=>{if(i===carouselIndex)dot.setAttribute('aria-current','true');else dot.removeAttribute('aria-current')});
 }
-function resetCarouselTimer(){clearInterval(carouselTimer);if(!carouselPaused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)carouselTimer=setInterval(()=>showCarouselSlide(carouselIndex+1),5200)}
-$('heroCarouselPrev').onclick=()=>{showCarouselSlide(carouselIndex-1);resetCarouselTimer()};
-$('heroCarouselNext').onclick=()=>{showCarouselSlide(carouselIndex+1);resetCarouselTimer()};
+function resetCarouselTimer(){clearInterval(carouselTimer);carouselTimer=null;if(!carouselPaused&&!matchMedia('(prefers-reduced-motion: reduce)').matches)carouselTimer=setInterval(()=>showCarouselSlide(carouselIndex+1),5200)}
+$('heroCarouselPrev')?.addEventListener('click',()=>{showCarouselSlide(carouselIndex-1);resetCarouselTimer()});
+$('heroCarouselNext')?.addEventListener('click',()=>{showCarouselSlide(carouselIndex+1);resetCarouselTimer()});
 document.querySelectorAll('[data-carousel-slide]').forEach(dot=>dot.onclick=()=>{showCarouselSlide(Number(dot.dataset.carouselSlide));resetCarouselTimer()});
-$('heroCarouselToggle').onclick=()=>{
+$('heroCarouselToggle')?.addEventListener('click',()=>{
  carouselPaused=!carouselPaused;$('heroCarouselToggle').innerHTML=carouselPaused?'<span aria-hidden="true">▶</span> Reproduzir':'<span aria-hidden="true">Ⅱ</span> Pausar';
  $('heroCarouselToggle').setAttribute('aria-label',carouselPaused?'Retomar reprodução automática':'Pausar reprodução automática');resetCarouselTimer();
-};
-const carousel=$('.studio-hero-preview');carousel.addEventListener('mouseenter',()=>clearInterval(carouselTimer));carousel.addEventListener('mouseleave',resetCarouselTimer);
-carousel.addEventListener('focusin',()=>clearInterval(carouselTimer));carousel.addEventListener('focusout',resetCarouselTimer);
+});
+const carousel=document.querySelector('.studio-hero-preview');
+if(carousel){
+ carousel.addEventListener('mouseenter',()=>clearInterval(carouselTimer));
+ carousel.addEventListener('mouseleave',resetCarouselTimer);
+ carousel.addEventListener('focusin',()=>clearInterval(carouselTimer));
+ carousel.addEventListener('focusout',resetCarouselTimer);
+}
 showCarouselSlide(0);resetCarouselTimer();
 
 function renderTimelineRows(){
