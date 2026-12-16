@@ -129,6 +129,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #cropOverlay{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 #cropBox{position:absolute;border:2px solid var(--warm);box-shadow:0 0 0 150vh #08090d77;pointer-events:none}
 .crop-actions{margin:8px 0}
+.manual-frame{display:grid;grid-template-columns:1fr;gap:6px;margin:8px 0;padding:9px;border:1px solid var(--border);border-radius:9px;background:#0d1113}
+.manual-frame[hidden]{display:none}
+.manual-frame .field{margin:0}
+.manual-frame input{width:100%;accent-color:var(--accent)}
 @media(max-width:880px){.studio-layout{grid-template-columns:minmax(0,1fr) minmax(250px,290px);gap:12px}.studio-card{padding:13px}.studio-settings{padding:0}.studio-screen{width:min(100%,238px,50vh)}}
 @media(max-width:670px){.studio-layout{grid-template-columns:1fr}.studio-monitor{position:static}.studio-screen{width:min(100%,224px,48vh)}.studio-nav{align-items:flex-start;flex-wrap:wrap}.settings-panel{padding:12px}.settings-tabs{padding-left:7px}.settings-tabs button{padding-inline:9px}.studio-brand h1{font-size:20px}}
 @media(max-width:670px){.production-hero{align-items:flex-start;padding:14px}.production-stamp{min-width:98px;padding:9px 6px}.production-grid{grid-template-columns:1fr}.production-nav{gap:5px}.production-nav a{font-size:10px;padding:8px 3px}}
@@ -211,6 +215,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Console administrativa da instalação e preparação do produto. */
 .studio-nav #adminOpen{border-color:#2d6870;color:#9eeaf0}
+.account-dialog{width:min(440px,calc(100vw - 28px));max-width:none;padding:0;border:1px solid #285761;border-radius:18px;background:#071119;color:var(--ink);box-shadow:0 24px 90px #000c}
+.account-dialog::backdrop{background:#02070bd9;backdrop-filter:blur(7px)}
+.account-frame{margin:0}
+.account-header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #233a43}
+.account-kicker{display:block;color:#73aaa9;font-size:10px;letter-spacing:.14em;font-weight:800}
+.account-header h2{margin:3px 0 0;font-size:22px}
+.account-body{display:grid;gap:10px;padding:18px}
+.account-body .field{margin:0}
+.account-submit,.account-mode,.account-logout{width:100%;justify-content:center}
+.account-status{min-height:18px;margin:4px 0 0;color:#f3ca77;font-size:12px}
+.account-status[data-error=true]{color:#ffaaa5}
 .admin-dialog{width:min(1080px,calc(100vw - 28px));max-width:none;max-height:min(92vh,980px);padding:0;border:1px solid #285761;border-radius:18px;background:#071119;color:var(--ink);box-shadow:0 24px 90px #000c}
 .admin-dialog::backdrop{background:#02070bd9;backdrop-filter:blur(7px)}
 

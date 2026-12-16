@@ -32,6 +32,9 @@ ADMIN_STORE = ADMIN_DIR / "admin.json"
 ADMIN_BOOTSTRAP_CODE = secrets.token_urlsafe(9)
 ADMIN_SESSIONS: dict[str, float] = {}
 ADMIN_LOGIN_FAILURES: dict[str, list[float]] = {}
+USER_STORE = ADMIN_DIR / "users.json"
+USER_SESSIONS: dict[str, dict[str, object]] = {}
+USER_LOGIN_FAILURES: dict[str, list[float]] = {}
 
 
 def default_admin_settings():
@@ -101,7 +104,7 @@ def validate_admin_settings(raw):
         "durationSeconds": duration if duration in {15, 30, 35, 60, 180, 600} else 30,
         "captions": captions if captions in {"palavra", "cena", "nenhuma"} else "palavra",
         "cameraMove": camera if camera in {"cinematic", "in", "push", "still"} else "cinematic",
-        "groqModel": groq if groq in {"llama-3.3-70b-versatile", "openai/gpt-oss-120b"} else "llama-3.3-70b-versatile",
+        "groqModel": groq if groq in {"llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"} else "llama-3.3-70b-versatile",
     }
     incoming_channels = raw.get("channels") if isinstance(raw.get("channels"), list) else []
     known = {"youtube": "YouTube", "tiktok": "TikTok", "facebook": "Facebook"}
@@ -122,6 +125,26 @@ class AppHandler(BaseHTTPRequestHandler):
         print(f"[{self.log_date_time_string()}] {fmt % args}")
 
     def do_GET(self):
+        if self.path == "/api/account/status":
+            token = str(self.headers.get("X-User-Token") or "")
+            session = USER_SESSIONS.get(token)
+            if session and float(session["expiry"]) >= time.time():
+                self.send_json(200, {"authenticated": True, "user": {"id": session["id"], "name": session["name"], "email": session["email"]}})
+            else:
+                if token:
+                    USER_SESSIONS.pop(token, None)
+                self.send_json(200, {"authenticated": False})
+            return
+        if self.path == "/api/account/me":
+            token = str(self.headers.get("X-User-Token") or "")
+            session = USER_SESSIONS.get(token)
+            if not session or float(session["expiry"]) < time.time():
+                if token:
+                    USER_SESSIONS.pop(token, None)
+                self.send_json(401, {"error": "Entre na sua conta para continuar."})
+            else:
+                self.send_json(200, {"id": session["id"], "name": session["name"], "email": session["email"]})
+            return
         if self.path == "/api/admin/status":
             store = self._read_admin_store()
             self.send_json(200, {"setupRequired": not bool(store.get("password")), "authenticated": self._admin_token_valid()}); return
@@ -150,6 +173,53 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         endpoint = urlsplit(self.path)
+        if endpoint.path == "/api/groq/models":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 100_000:
+                    raise ValueError("Pedido inválido ou muito grande.")
+                data = json.loads(self.rfile.read(length))
+                api_key = str(data.get("apiKey") or "").strip()
+                if not api_key:
+                    raise ValueError("Informe sua chave API Groq.")
+                request = urllib.request.Request(
+                    "https://api.groq.com/openai/v1/models",
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+                    method="GET",
+                )
+                try:
+                    with urllib.request.urlopen(request, timeout=30) as response:
+                        payload = json.loads(response.read())
+                    models = [
+                        str(item["id"]) for item in payload.get("data", [])
+                        if isinstance(item, dict) and isinstance(item.get("id"), str)
+                    ]
+                    self.send_json(200, {"models": models})
+                except urllib.error.HTTPError as error:
+                    detail = error.read(4000).decode("utf-8", "replace")
+                    self.send_json(error.code, {"error": f"Groq respondeu HTTP {error.code}: {detail[:500]}"})
+                except urllib.error.URLError as error:
+                    self.send_json(502, {"error": f"Não foi possível conectar à Groq: {error.reason}"})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            return
+        if endpoint.path in {"/api/account/signup", "/api/account/login", "/api/account/logout"}:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 100_000:
+                    raise ValueError("Pedido de conta inválido ou muito grande.")
+                data = json.loads(self.rfile.read(length))
+                if endpoint.path == "/api/account/signup":
+                    self.account_signup(data)
+                elif endpoint.path == "/api/account/login":
+                    self.account_login(data)
+                else:
+                    self.account_logout()
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(500, {"error": f"Falha na conta: {exc}"})
+            return
         if endpoint.path in {"/api/admin/setup", "/api/admin/login", "/api/admin/settings", "/api/admin/password", "/api/admin/logout"}:
             try:
                 limit = 25_000_000 if endpoint.path.endswith("/settings") else 200_000
@@ -317,6 +387,99 @@ class AppHandler(BaseHTTPRequestHandler):
         ADMIN_SESSIONS.pop(token, None)
         self.send_json(200, {"ok": True})
 
+    def _read_user_store(self):
+        if not USER_STORE.exists():
+            return {"users": []}
+        try:
+            data = json.loads(USER_STORE.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("users"), list):
+                raise ValueError("Arquivo de contas inválido.")
+            return data
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Não foi possível abrir as contas locais: {exc}") from None
+
+    def _write_user_store(self, store):
+        ADMIN_DIR.mkdir(parents=True, exist_ok=True)
+        temp = USER_STORE.with_suffix(".tmp")
+        temp.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+        try:
+            temp.chmod(0o600)
+        except OSError:
+            pass
+        temp.replace(USER_STORE)
+        try:
+            USER_STORE.chmod(0o600)
+        except OSError:
+            pass
+
+    def _issue_user_token(self, user):
+        now = time.time()
+        for token, session in list(USER_SESSIONS.items()):
+            if float(session["expiry"]) < now:
+                USER_SESSIONS.pop(token, None)
+        token = secrets.token_urlsafe(32)
+        USER_SESSIONS[token] = {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "expiry": now + 8 * 60 * 60,
+        }
+        self.send_json(200, {"token": token, "expiresIn": 8 * 60 * 60, "user": {
+            "id": user["id"], "name": user["name"], "email": user["email"]
+        }})
+
+    def account_signup(self, data):
+        name = str(data.get("name") or "").strip()
+        email = str(data.get("email") or "").strip().lower()
+        password = str(data.get("password") or "")
+        confirm = str(data.get("confirmPassword") or "")
+        if len(name) < 2 or len(name) > 80:
+            raise ValueError("Informe um nome entre 2 e 80 caracteres.")
+        if not re.fullmatch(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", email):
+            raise ValueError("Informe um endereço de e-mail válido.")
+        if len(password) < 12:
+            raise ValueError("Use uma senha com pelo menos 12 caracteres.")
+        if password != confirm:
+            raise ValueError("As duas senhas não conferem.")
+        store = self._read_user_store()
+        if any(str(user.get("email", "")).lower() == email for user in store["users"]):
+            self.send_json(409, {"error": "Já existe uma conta com este e-mail."})
+            return
+        user = {
+            "id": secrets.token_hex(16),
+            "name": name,
+            "email": email,
+            "password": self._password_hash(password),
+            "createdAt": int(time.time()),
+        }
+        store["users"].append(user)
+        self._write_user_store(store)
+        self._issue_user_token(user)
+
+    def account_login(self, data):
+        address = self.client_address[0] if self.client_address else "unknown"
+        now = time.time()
+        failures = [stamp for stamp in USER_LOGIN_FAILURES.get(address, []) if now - stamp < 900]
+        if len(failures) >= 6:
+            self.send_json(429, {"error": "Muitas tentativas. Aguarde 15 minutos e tente novamente."})
+            return
+        email = str(data.get("email") or "").strip().lower()
+        password = str(data.get("password") or "")
+        store = self._read_user_store()
+        user = next((item for item in store["users"] if str(item.get("email", "")).lower() == email), None)
+        if not user or not self._password_matches(password, user.get("password")):
+            failures.append(now)
+            USER_LOGIN_FAILURES[address] = failures
+            self.send_json(401, {"error": "E-mail ou senha incorretos."})
+            return
+        USER_LOGIN_FAILURES.pop(address, None)
+        self._issue_user_token(user)
+
+    def account_logout(self):
+        token = str(self.headers.get("X-User-Token") or "")
+        USER_SESSIONS.pop(token, None)
+        self.send_json(200, {"ok": True})
+
     def finalize_video(self):
         import subprocess
         ffmpeg = executable("ffmpeg")
@@ -373,7 +536,7 @@ class AppHandler(BaseHTTPRequestHandler):
         request = urllib.request.Request(
             "https://api.groq.com/openai/v1/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
             method="POST",
         )
         try:
@@ -396,8 +559,8 @@ class AppHandler(BaseHTTPRequestHandler):
         if not api_key: raise ValueError("Informe sua chave API Groq.")
         if not title: raise ValueError("Informe o nome da série.")
         model = str(data.get("model") or "llama-3.3-70b-versatile").strip()
-        if model not in {"llama-3.3-70b-versatile", "openai/gpt-oss-120b"}:
-            raise ValueError("Selecione um modelo Groq disponível no painel.")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,150}", model):
+            raise ValueError("Selecione um modelo Groq válido.")
         try: latest = max(0, min(999, int(data.get("latestEpisode", 0))))
         except (TypeError, ValueError): latest = 0
         try: duration = max(15, min(600, int(data.get("durationSeconds", 30))))

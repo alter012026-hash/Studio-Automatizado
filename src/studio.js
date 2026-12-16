@@ -77,7 +77,7 @@ const timelinePlan=()=>$('timelinePlan').value.split(/\r?\n/).map(line=>line.tri
 function closeCrop(){
  drag=null;
  cropArea=null;
- for(const id of ['cropOverlay','cropBox','insertCrop','applyCrop','cancelCrop','cropHelp'])$(id).hidden=true;
+ for(const id of ['cropOverlay','cropBox','insertCrop','applyCrop','cancelCrop','cropHelp','manualFrame'])$(id).hidden=true;
 }
 
 function updateCropBox(){
@@ -94,8 +94,8 @@ function updateCropBox(){
 
 function previewCrop(){
  if(!stage?.[selected])return;
- const scene={...stage[selected],shot:'background',cameraMove:'still'};
- paintFrame(ctx,scene,selected,stage,0,{width:canvas.width,height:canvas.height,ignoreCrop:true,caption:false});
+ const scene={...stage[selected],crop:cropArea,shot:'background',cameraMove:'still'};
+ paintFrame(ctx,scene,selected,stage,0,{width:canvas.width,height:canvas.height,caption:false});
 }
 
 
@@ -360,6 +360,7 @@ let adminSettings={
  channels:[{id:'youtube',name:'YouTube',enabled:true,destination:''},{id:'tiktok',name:'TikTok',enabled:true,destination:''},{id:'facebook',name:'Facebook',enabled:true,destination:''}]
 };
 let adminToken='',adminSetupRequired=false;
+let userToken=localStorage.getItem('stickmanUserToken')||'',accountSignupMode=false;
 let carouselIndex=0,carouselPaused=false,carouselTimer=null;
 function showCarouselSlide(index){
  if(!carouselSlides.length)return;
@@ -404,6 +405,77 @@ function applyStudioConfig(config){
  }
 }
 fetch('/api/public-config').then(response=>response.ok?response.json():null).then(applyStudioConfig).catch(()=>{});
+async function accountRequest(path,{method='GET',body}={}){
+ const response=await fetch(path,{method,headers:{'Content-Type':'application/json',...(userToken?{'X-User-Token':userToken}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||`Falha na conta (HTTP ${response.status}).`);
+ return data;
+}
+function setAccountMode(signup){
+ accountSignupMode=signup;
+ $('accountSignupFields').hidden=!signup;
+ $('accountConfirmField').hidden=!signup;
+ $('accountDialogTitle').textContent=signup?'Criar conta':'Entrar';
+ $('accountSubmit').textContent=signup?'Criar conta':'Entrar';
+ $('accountModeToggle').textContent=signup?'Já tenho uma conta':'Criar uma conta';
+ $('accountPassword').autocomplete=signup?'new-password':'current-password';
+ $('accountStatus').textContent='';
+}
+async function refreshAccountButton(){
+ try{
+  if(!userToken){$('accountOpen').textContent='Entrar';return}
+  const status=await accountRequest('/api/account/status');
+  if(status.authenticated){$('accountOpen').textContent=status.user.name||'Minha conta'}
+  else{userToken='';localStorage.removeItem('stickmanUserToken');$('accountOpen').textContent='Entrar'}
+ }catch(_error){$('accountOpen').textContent='Entrar'}
+}
+$('accountOpen').onclick=async()=>{
+ if(! $('accountDialog').open)$('accountDialog').showModal();
+ try{
+  if(userToken){
+   const status=await accountRequest('/api/account/status');
+   if(status.authenticated){
+    $('accountDialogTitle').textContent=`Conta de ${status.user.name}`;
+    $('accountSignupFields').hidden=true;$('accountConfirmField').hidden=true;
+    $('accountEmail').closest('.field').hidden=true;$('accountPassword').closest('.field').hidden=true;
+    $('accountSubmit').hidden=true;$('accountModeToggle').hidden=true;$('accountLogout').hidden=false;
+    $('accountStatus').textContent=status.user.email;
+    return;
+   }
+  }
+ }catch(_error){}
+ $('accountEmail').closest('.field').hidden=false;$('accountPassword').closest('.field').hidden=false;
+ $('accountSubmit').hidden=false;$('accountModeToggle').hidden=false;$('accountLogout').hidden=true;
+ setAccountMode(false);
+};
+$('accountClose').onclick=()=>$('accountDialog').close();
+$('accountModeToggle').onclick=()=>setAccountMode(!accountSignupMode);
+$('accountLogout').onclick=async()=>{
+ await logoutAccount();
+ $('accountDialog').close();
+};
+$('accountForm').onsubmit=async event=>{
+ event.preventDefault();
+ const email=$('accountEmail').value.trim();
+ const password=$('accountPassword').value;
+ try{
+  const path=accountSignupMode?'/api/account/signup':'/api/account/login';
+  const body=accountSignupMode?{name:$('accountName').value,password,confirmPassword:$('accountConfirmPassword').value,email}:{email,password};
+  const result=await accountRequest(path,{method:'POST',body});
+  userToken=result.token;
+  localStorage.setItem('stickmanUserToken',userToken);
+  $('accountPassword').value='';
+  $('accountConfirmPassword').value='';
+  $('accountStatus').textContent=`Olá, ${result.user.name}.`;
+  await refreshAccountButton();
+  setTimeout(()=>$('accountDialog').close(),450);
+ }catch(error){$('accountStatus').textContent=error.message;$('accountStatus').dataset.error='true'}
+};
+async function logoutAccount(){
+ try{await accountRequest('/api/account/logout',{method:'POST',body:{}})}catch(_error){}
+ userToken='';localStorage.removeItem('stickmanUserToken');await refreshAccountButton();
+}
+refreshAccountButton();
 async function adminRequest(path,{method='GET',body}={}){
  const response=await fetch(path,{method,headers:{'Content-Type':'application/json',...(adminToken?{'X-Admin-Token':adminToken}:{})},...(body?{body:JSON.stringify(body)}:{})});
  const data=await response.json().catch(()=>({}));
@@ -577,6 +649,26 @@ $('newSeriesButton').onclick=()=>{
 function serializeSeriesTakes(takes){
  return (Array.isArray(takes)?takes:[]).map((take,index)=>`${String(index+1).padStart(2,'0')}: ${take.caption||`Take ${index+1}`} | ${take.visual||take.caption||''}`).join('\n');
 }
+$('seriesGroqApiKey').onblur=async()=>{
+ const apiKey=$('seriesGroqApiKey').value.trim();
+ if(!apiKey)return;
+ try{
+  const response=await fetch('/api/groq/models',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apiKey})});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||`Groq respondeu HTTP ${response.status}.`);
+  const chatModels=result.models.filter(id=>/llama|qwen|gpt-oss|muse|mini|max|oss/i.test(id)&&!/whisper|guard|safety/i.test(id));
+  if(!chatModels.length){$('seriesStatus').textContent='Nenhum modelo de texto ativo foi retornado pela conta.';return}
+  const select=$('seriesGroqModel');
+  select.replaceChildren();
+  chatModels.forEach(id=>{
+   const option=document.createElement('option');
+   option.value=id;
+   option.textContent=id;
+   select.append(option);
+  });
+  $('seriesStatus').textContent=`${chatModels.length} modelo(s) de texto ativo(s) carregado(s) pela conta.`;
+ }catch(error){$('seriesStatus').textContent=error.message}
+};
 $('generateSeriesEpisode').onclick=()=>run(async()=>{
  const title=$('seriesName').value.trim(),apiKey=$('seriesGroqApiKey').value.trim();
  if(!title)throw new Error('Dê um nome à série antes de gerar o próximo episódio.');
@@ -870,11 +962,40 @@ function pointerPoint(event){
  const unit=value=>Math.max(0,Math.min(1,value));
  return {x:unit((event.clientX-rect.left)/rect.width),y:unit((event.clientY-rect.top)/rect.height)};
 }
+function syncManualFrame(){
+ if(!cropArea)return;
+ const zoom=Math.round(100/cropArea.size/5)*5;
+ $('frameZoom').value=String(Math.max(100,Math.min(300,zoom)));
+ $('frameX').value=String(Math.round((cropArea.x+cropArea.size/2)*100));
+ $('frameY').value=String(Math.round((cropArea.y+cropArea.size/2)*100));
+ $('frameZoomValue').textContent=`${$('frameZoom').value}%`;
+ $('frameXValue').textContent=`${$('frameX').value}%`;
+ $('frameYValue').textContent=`${$('frameY').value}%`;
+}
+function updateManualFrame(){
+ const zoom=Math.max(100,Math.min(300,Number($('frameZoom').value)||100));
+ const size=1/(zoom/100);
+ const positionX=(Number($('frameX').value)||50)/100;
+ const positionY=(Number($('frameY').value)||50)/100;
+ cropArea=normalizeCrop({
+  size,
+  x:positionX*(1-size),
+  y:positionY*(1-size)
+ });
+ $('frameZoomValue').textContent=`${zoom}%`;
+ $('frameXValue').textContent=`${$('frameX').value}%`;
+ $('frameYValue').textContent=`${$('frameY').value}%`;
+ updateCropBox();
+ previewCrop();
+}
+for(const id of ['frameX','frameY','frameZoom'])$(id).addEventListener('input',updateManualFrame);
 $('markCrop').onclick=()=>{
  if(!stage?.[selected]||busy)return;
  stop();closeCrop();
  cropArea=normalizeCrop(project.scenes[selected].crop);
- for(const id of ['cropOverlay','insertCrop','applyCrop','cancelCrop','cropHelp'])$(id).hidden=false;
+ if(!cropArea)cropArea={x:.1,y:.1,size:.8};
+ for(const id of ['cropOverlay','insertCrop','applyCrop','cancelCrop','cropHelp','manualFrame'])$(id).hidden=false;
+ syncManualFrame();
  previewCrop();updateCropBox();
 };
 cropOverlay.onpointerdown=event=>{
@@ -886,11 +1007,13 @@ cropOverlay.onpointermove=event=>{
  if(drag?.id!==event.pointerId)return;
  cropArea=cropFromDrag(drag.start,pointerPoint(event));
  updateCropBox();
+ if(cropArea){syncManualFrame();previewCrop();}
 };
 cropOverlay.onpointerup=event=>{
  if(drag?.id!==event.pointerId)return;
  cropArea=cropFromDrag(drag.start,pointerPoint(event))||drag.previous;
  drag=null;updateCropBox();
+ if(cropArea){syncManualFrame();previewCrop();}
 };
 cropOverlay.onpointercancel=()=>{
  cropArea=drag?.previous||null;
@@ -1150,6 +1273,7 @@ function updateFormat(){
  $('mp4Status').textContent=mp4Available?'FFmpeg disponível':'MP4 requer FFmpeg com libx264';
  $('render').textContent=project.videoFormat==='mp4'?'Exportar MP4':'Exportar WebM';
  const [rw,rh]=String(project.aspectRatio||'9:16').split(':').map(Number);
+ if($('previewFormat'))$('previewFormat').textContent=project.aspectRatio||'9:16';
  canvas.style.aspectRatio=`${rw}/${rh}`;
  canvas.parentElement.style.aspectRatio=`${rw}/${rh}`;
  if(rw===16&&rh===9){canvas.width=360;canvas.height=202}else if(rw===1&&rh===1){canvas.width=360;canvas.height=360}else{canvas.width=202;canvas.height=360}

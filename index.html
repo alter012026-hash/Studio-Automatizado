@@ -9,7 +9,7 @@
 <header class="studio-nav">
  <div class="studio-brand"><h1 id="studioBrandName">FÁBRICA DE ANIMAÇÕES</h1></div>
  <div class="guided-badge" aria-label="Fluxo de trabalho guiado">FLUXO GUIADO</div>
- <div class="studio-actions"><button id="themeToggle" class="btn" type="button" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro"><span aria-hidden="true">☀</span> Modo claro</button><button id="adminOpen" class="btn ghost" type="button">Administração</button><button id="save" class="btn">Salvar projeto</button><label class="btn primary" for="open">Abrir projeto<input type="file" id="open" accept=".json" hidden></label></div>
+ <div class="studio-actions"><button id="themeToggle" class="btn" type="button" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro"><span aria-hidden="true">☀</span> Modo claro</button><button id="accountOpen" class="btn ghost" type="button">Entrar</button><button id="adminOpen" class="btn ghost" type="button">Administração</button><button id="save" class="btn">Salvar projeto</button><label class="btn primary" for="open">Abrir projeto<input type="file" id="open" accept=".json" hidden></label></div>
 </header>
 <main>
 <section class="studio-hero" aria-label="Criação de vídeos Stickman">
@@ -118,7 +118,7 @@
 </div>
 </div>
 <aside class="studio-card studio-monitor">
-<div class="studio-heading"><div><h2>Prévia</h2><p id="info"></p></div><span class="studio-format">9:16</span></div>
+<div class="studio-heading"><div><h2>Prévia</h2><p id="info"></p></div><span class="studio-format" id="previewFormat">9:16</span></div>
 <div class="studio-screen"><canvas id="screen" width="360" height="640" aria-label="Prévia da animação"></canvas><div id="cropOverlay" hidden aria-label="Seleção de área do cenário"><div id="cropBox" hidden></div></div></div>
 <div class="studio-actions crop-actions">
  <button class="btn" id="markCrop">Marcar área</button>
@@ -127,13 +127,33 @@
  <button class="btn ghost" id="cancelCrop" hidden>Cancelar</button>
  <button class="btn ghost" id="resetCrop" hidden>Remover recorte</button>
 </div>
-<p id="cropHelp" hidden>Arraste na prévia para escolher a área. Inserir corte cria uma cena de detalhe de 1,2 s depois da atual.</p>
+<div id="manualFrame" class="manual-frame" hidden>
+ <label class="field">Posição horizontal <output id="frameXValue">50%</output><input id="frameX" type="range" min="0" max="100" step="1" value="50"></label>
+ <label class="field">Posição vertical <output id="frameYValue">50%</output><input id="frameY" type="range" min="0" max="100" step="1" value="50"></label>
+ <label class="field">Zoom <output id="frameZoomValue">100%</output><input id="frameZoom" type="range" min="100" max="300" step="5" value="100"></label>
+</div>
+<p id="cropHelp" hidden>Arraste na prévia ou use os controles para ajustar o enquadramento manual deste formato. Inserir corte cria uma cena de detalhe de 1,2 s depois da atual.</p>
 <input type="range" id="seek" min="0" max="1" value="0" step=".01" aria-label="Posição no vídeo">
 <div class="studio-actions"><button class="btn" id="playScene">Ver cena</button><button class="btn" id="voicePreview">Ouvir voz ajustada</button><button class="btn" id="playAll">Ver sequência</button><button class="btn primary" id="render">Exportar WebM</button></div>
 <progress id="progress" max="100" value="0" hidden></progress><p id="status" role="status" aria-live="polite"></p>
 </aside>
 </div>
 </main>
+<dialog id="accountDialog" class="account-dialog" aria-labelledby="accountDialogTitle">
+ <form id="accountForm" class="account-frame">
+  <header class="account-header"><div><span class="account-kicker">CONTA DO ESTÚDIO</span><h2 id="accountDialogTitle">Entrar</h2></div><button id="accountClose" class="btn ghost" type="button" aria-label="Fechar conta">Fechar</button></header>
+  <section class="account-body">
+   <div id="accountSignupFields" hidden><label class="field">Nome<input id="accountName" type="text" maxlength="80" autocomplete="name"></label></div>
+   <label class="field">E-mail<input id="accountEmail" type="email" maxlength="254" autocomplete="email"></label>
+   <label class="field">Senha<input id="accountPassword" type="password" minlength="12" maxlength="200" autocomplete="current-password"></label>
+   <div id="accountConfirmField" hidden><label class="field">Confirme a senha<input id="accountConfirmPassword" type="password" minlength="12" maxlength="200" autocomplete="new-password"></label></div>
+   <button id="accountSubmit" class="btn primary account-submit" type="submit">Entrar</button>
+   <button id="accountModeToggle" class="btn ghost account-mode" type="button">Criar uma conta</button>
+   <button id="accountLogout" class="btn ghost account-logout" type="button" hidden>Sair da conta</button>
+   <p id="accountStatus" class="account-status" role="status" aria-live="polite"></p>
+  </section>
+ </form>
+</dialog>
 <dialog id="adminDialog" class="admin-dialog" aria-labelledby="adminDialogTitle">
  <div class="admin-frame"><header class="admin-header"><div><span class="admin-kicker">CENTRAL DO PRODUTO</span><h2 id="adminDialogTitle">Administração do estúdio</h2><p>Identidade, padrões de produção, canais e cópias de segurança.</p></div><span class="admin-instance">INSTÂNCIA LOCAL</span><button id="adminClose" class="btn ghost" type="button" aria-label="Fechar administração">Fechar</button></header>
   <section id="adminAuth" class="admin-auth"><h3 id="adminAuthTitle">Acesso administrativo</h3><p id="adminAuthHelp">Crie uma senha administrativa para proteger as configurações deste estúdio.</p><label class="field">Senha administrativa<input id="adminPassword" type="password" minlength="12" maxlength="200" autocomplete="current-password" placeholder="Mínimo de 12 caracteres"></label><label class="field" id="adminPasswordConfirmField" hidden>Confirme a senha<input id="adminPasswordConfirm" type="password" minlength="12" maxlength="200" autocomplete="new-password"></label><label class="field" id="adminBootstrapField" hidden>Código exibido no terminal do estúdio<input id="adminBootstrapCode" type="password" autocomplete="off" maxlength="100"></label><button id="adminAuthSubmit" class="btn primary" type="button">Entrar</button><p id="adminAuthStatus" class="admin-status" role="status" aria-live="polite"></p></section>
